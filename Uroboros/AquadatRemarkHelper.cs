@@ -190,26 +190,41 @@ PRAGMA wal_autocheckpoint=1000;";
             if (!dataEl.TryGetProperty("get_transaction_remark", out var arrEl) || arrEl.ValueKind != JsonValueKind.Array)
                 return null;
 
-            JsonElement? picked = null;
+            RemarkItem? merged = null;
             foreach (var el in arrEl.EnumerateArray())
             {
-                picked = el;
-                break;
+                var desc = GetString(el, "description");
+                var parsed = ParseRemarkDescription(desc);
+
+                if (merged is null)
+                {
+                    merged = new RemarkItem
+                    {
+                        TransRemarkId = GetInt(el, "trans_remark_id"),
+                        PlantId       = GetInt(el, "plant_id"),
+                        StationId     = GetInt(el, "station_id"),
+                        StationNameTh = GetString(el, "station_name_th"),
+                        DescriptionRaw = desc,
+                        Parsed        = parsed
+                    };
+                }
+                else
+                {
+                    merged.DescriptionRaw += "\n" + desc;
+                    foreach (var key in parsed.Values.Keys)
+                    {
+                        var list = merged.Parsed.Values[key];
+                        foreach (var v in parsed.Values[key])
+                            if (!list.Contains(v)) list.Add(v);
+                    }
+                }
             }
 
-            if (picked is null) return null;
+            // After merging the whole day, so a ยกลง written in a separate remark still counts as real.
+            if (merged != null)
+                FillMissingUnload(merged.Parsed);
 
-            var item = new RemarkItem
-            {
-                TransRemarkId = GetInt(picked.Value, "trans_remark_id"),
-                PlantId = GetInt(picked.Value, "plant_id"),
-                StationId = GetInt(picked.Value, "station_id"),
-                StationNameTh = GetString(picked.Value, "station_name_th"),
-                DescriptionRaw = GetString(picked.Value, "description")
-            };
-
-            item.Parsed = ParseRemarkDescription(item.DescriptionRaw);
-            return item;
+            return merged;
         }
 
         public async Task<MultiStationRemarkSummary> FetchLatestRemarksForCdsAsync(string dateYmd8, CancellationToken ct = default)
@@ -261,6 +276,90 @@ PRAGMA wal_autocheckpoint=1000;";
             return matches.Cast<Match>().Select(m => m.Value).ToList();
         }
 
+        // New supplier cylinder IDs: TI051, "TK 081", tk071, short forms K147 / P183, typo PR044.
+        // Optional T/P prefix + one letter + optional space + exactly 3 digits.
+        private static readonly Regex CylinderIdRegex = new(
+            @"(?<![A-Za-z0-9])(?:[TP](?=[A-Za-z]))?([A-Za-z])\s?(\d{3})(?!\d)",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>Extracts cylinder IDs normalized to "T" + letter + 3 digits (e.g. "TK081").</summary>
+        public static List<string> ExtractCylinderIds(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return new List<string>();
+
+            return CylinderIdRegex.Matches(text)
+                .Select(m => "T" + char.ToUpperInvariant(m.Groups[1].Value[0]) + m.Groups[2].Value)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Which list a remark line belongs to, or null. One type per line, checked in priority order:
+        /// Ret first (so "ส่งคืน"/"ส่งกลับ" never count as delivery), then Rec, Tiu, Unl.
+        /// </summary>
+        public static string? ClassifyRemarkLine(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return null;
+
+            // "คืน" inside "กลางคืน"/"เมื่อคืน" means night, not return.
+            var forRet = line.Replace("กลางคืน", "").Replace("เมื่อคืน", "");
+            if (ContainsAny(forRet, "คืน", "ตืน", "ส่งกลับ", "เปล่ากลับ", "หลอดเปล่า", "ท่อเปล่า"))
+                return "Ret";
+
+            // "บ.มาส่ง", plain "ส่ง tk071 ..." = supplier delivered full cylinders.
+            if (ContainsAny(line, "รับ", "มาส่ง", "ส่ง"))
+                return "Rec";
+
+            if (ContainsAny(line, "ขึ้น", "ขึ่น"))
+                return "Tiu";
+
+            if (line.Contains("ลง", StringComparison.Ordinal))
+                return "Unl";
+
+            return null;
+        }
+
+        /// <summary>
+        /// "ยกคลอรีน" line with cylinder IDs but no ขึ้น/ลง: infer from the next line.
+        /// Next is ยกขึ้น -> these went down (Unl). Next is ส่งกลับ/คืน -> a delivery (Rec).
+        /// History: 24/10 (then ยกขึ้น, IDs returned 25/10) and 9/10 08:00 (then ส่งกลับ, IDs lifted up 08:30).
+        /// </summary>
+        public static string? ClassifyBareLiftLine(string line, string? nextLine)
+        {
+            if (nextLine is null || !line.Contains("ยก", StringComparison.Ordinal)) return null;
+            if (ExtractCylinderIds(line).Count == 0) return null;
+
+            return ClassifyRemarkLine(nextLine) switch
+            {
+                "Tiu" => "Unl",
+                "Ret" => "Rec",
+                _ => null
+            };
+        }
+
+        public const string DummyUnloadPrefix = "ZZ";
+
+        /// <summary>
+        /// Operator wrote only ยกขึ้น: fill Unl with one impossible ID per lifted cylinder
+        /// (ZZ100, ZZ101, ...) so downstream counts stay paired. Real IDs never start with ZZ.
+        /// </summary>
+        public static void FillMissingUnload(RemarkParseResult parsed)
+        {
+            var tiu = parsed.Values["Tiu"];
+            var unl = parsed.Values["Unl"];
+            if (tiu.Count == 0 || unl.Count > 0) return;
+
+            for (int i = 0; i < tiu.Count; i++)
+                unl.Add(DummyUnloadPrefix + (100 + i).ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static bool ContainsAny(string s, params string[] keys)
+        {
+            foreach (var k in keys)
+                if (s.Contains(k, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         public static RemarkParseResult ParseRemarkDescription(string? description)
         {
             var normalized = NormalizeDescription(description);
@@ -273,21 +372,21 @@ PRAGMA wal_autocheckpoint=1000;";
 
             var result = new RemarkParseResult();
 
-            foreach (var line in lines)
+            for (int i = 0; i < lines.Count; i++)
             {
-                var numbers = Extract4Or5DigitNumbers(line);
+                var line = lines[i];
+                var type = ClassifyRemarkLine(line)
+                           ?? ClassifyBareLiftLine(line, i + 1 < lines.Count ? lines[i + 1] : null);
+                if (type is null) continue;
 
-                if (line.Contains("รับ", StringComparison.Ordinal))
-                    result.Values["Rec"].AddRange(numbers);
+                // New supplier IDs first; old 4-5 digit numbers only when the line has none.
+                var values = ExtractCylinderIds(line);
+                if (values.Count == 0)
+                    values = Extract4Or5DigitNumbers(line);
 
-                if (line.Contains("คืน", StringComparison.Ordinal))
-                    result.Values["Ret"].AddRange(numbers);
-
-                if (line.Contains("ลง", StringComparison.Ordinal))
-                    result.Values["Unl"].AddRange(numbers);
-
-                if (line.Contains("ขึ้น", StringComparison.Ordinal))
-                    result.Values["Tiu"].AddRange(numbers);
+                var list = result.Values[type];
+                foreach (var v in values)
+                    if (!list.Contains(v)) list.Add(v);
             }
 
             return result;
