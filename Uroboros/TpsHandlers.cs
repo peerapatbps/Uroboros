@@ -409,39 +409,38 @@ namespace Uroboros
             // bucket10 = sec/600 (0..143)
             // เลือก 1 จุดต่อ bucket โดยเอา "ts ล่าสุด" ใน bucket (ts DESC) เพื่อกันเคสลง :59 / :52
             // เรียงผลลัพธ์เก่า -> ใหม่: deltaPast DESC (เก่าสุดค่ามาก) ไปหาใกล้ปัจจุบัน
+            // ts เก็บเป็น Thai time (UTC+7)
+            // Thai now - 6h = UTC now + 1h → ใช้ datetime('now', '+1 hours') เป็น cutoff
             cmd.CommandText = @"
             WITH x AS (
               SELECT
                 value,
-                -- วินาทีตั้งแต่เที่ยงคืน (secOfDay)
-                (CAST(strftime('%H', ts) AS INTEGER) * 3600) +
-                (CAST(strftime('%M', ts) AS INTEGER) * 60) +
-                 CAST(strftime('%S', ts) AS INTEGER) AS sod
+                ts,
+                CAST(strftime('%s', ts) AS INTEGER) AS epoch
               FROM OneValueSeries
               WHERE source='rcv38' AND key='p'
+                AND ts >= datetime('now', '+1 hours')
             ),
             b AS (
               SELECT
-                (sod / 360) * 360 AS bucket_sod,   -- 360s = 6 นาที
-                AVG(value) AS v_avg
+                (epoch / 360) * 360 AS bucket_epoch,
+                AVG(value)          AS v_avg,
+                MIN(ts)             AS repr_ts
               FROM x
-              GROUP BY bucket_sod
+              GROUP BY bucket_epoch
             )
             SELECT
-              -- แปะ bucket_sod เข้ากับ ""วันนี้"" เพื่อให้ frontend plot ได้
-              datetime(date('now') || ' 00:00:00', printf('+%d seconds', bucket_sod)) AS ts_plot,
-              v_avg AS value
+              strftime('%H:%M', repr_ts) AS hhmm,
+              v_avg
             FROM b
-            ORDER BY bucket_sod;
+            ORDER BY bucket_epoch;
             ";
 
             await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await r.ReadAsync(ct).ConfigureAwait(false))
             {
-                var ts = r.GetString(0);
-                var v = r.GetDouble(1);
-
-                var hhmm = ts.Length >= 16 ? ts.Substring(11, 5) : ts;
+                var hhmm = r.GetString(0); // SQL คืน HH:MM โดยตรง
+                var v    = r.GetDouble(1);
                 list.Add(new RcvPoint { t = hhmm, v = v });
             }
 

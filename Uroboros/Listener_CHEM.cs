@@ -131,7 +131,7 @@ namespace Uroboros
                     if (Path.GetFullPath(p).TrimEnd('\\')
                         .Equals(Path.GetFullPath(mediaDir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                     {
-                        return MdbReaderSafe.ResolveActiveChemDbPath(baseDir);
+                        return ResolveMediaChemDb(baseDir);
                     }
 
                     return Path.Combine(p, "chem.db");
@@ -158,7 +158,7 @@ namespace Uroboros
                     if (Path.GetFullPath(dir).TrimEnd('\\')
                         .Equals(Path.GetFullPath(mediaDir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                     {
-                        return MdbReaderSafe.ResolveActiveChemDbPath(baseDir);
+                        return ResolveMediaChemDb(baseDir);
                     }
 
                     return Path.Combine(dir, "chem.db");
@@ -168,8 +168,26 @@ namespace Uroboros
                     return dir;
             }
 
-            // 3) default: ใช้ active snapshot เสมอ
-            return MdbReaderSafe.ResolveActiveChemDbPath(baseDir);
+            // 3) default: active snapshot (หรือ media\chem.db ถ้าใหม่กว่า)
+            return ResolveMediaChemDb(baseDir);
+        }
+
+        /// <summary>
+        /// media: active snapshot ตาม chem.current.txt — แต่ถ้า media\chem.db ใหม่กว่า (เช่นวางไฟล์จาก sidecar เอง)
+        /// ใช้ chem.db แทน ไม่งั้นไฟล์ที่วางไว้จะถูกมองข้ามเพราะ pointer ยังชี้ snapshot เก่า
+        /// </summary>
+        internal static string ResolveMediaChemDb(string baseDir)
+        {
+            var active = MdbReaderSafe.ResolveActiveChemDbPath(baseDir);
+            var plain = Path.Combine(baseDir, "media", MdbReaderSafe.MediaChemDbName);
+            try
+            {
+                if (File.Exists(plain) &&
+                    (!File.Exists(active) || File.GetLastWriteTimeUtc(plain) > File.GetLastWriteTimeUtc(active)))
+                    return plain;
+            }
+            catch { }
+            return active;
         }
 
         private static string Unquote(string s)
@@ -514,32 +532,28 @@ namespace Uroboros
                 var productCode = ChemLookup.ResolveCodeFromNameOrCode(dbPath, "PRODUCT", rawProduct);
                 var companyCode = ChemLookup.ResolveCodeFromNameOrCode(dbPath, "COMPANY", rawCompany);
 
-                // 2) Build SQL + params (SQLite)
-                // NOTE: dates stored as 'yyyy-MM-dd' TEXT in your converter.
-                var sql =
-                    "SELECT \n" +
-                    $"  w.{dateField} AS d,\n" +
-                    "  p.NAME AS ProductName,\n" +
-                    "  co.NAME AS CompanyName,\n" +
-                    "  w.TRUCK,\n" +
-                    "  ct.NAME AS CartypeName,\n" +
-                    "  w.W1, w.W2\n" +
-                    "FROM WDATA AS w\n" +
-                    "LEFT JOIN CARTYPE AS ct ON w.CARTYPE = ct.CODE\n" +
-                    "LEFT JOIN COMPANY AS co ON w.COMPANY = co.CODE\n" +
-                    "LEFT JOIN PRODUCT AS p ON w.PRODUCT = p.CODE\n" +
-                    "WHERE w.STAT = $stat\n" +
-                    $"  AND w.{dateField} BETWEEN $d1 AND $d2\n";
+                // 2) Load WDATA + sidecar fills
+                var trips = ChemReportData.Load(dbPath, startDate, endDate, dateField, productCode, companyCode);
 
-                if (!string.IsNullOrWhiteSpace(productCode))
-                    sql += "  AND w.PRODUCT = $prod\n";
-                if (!string.IsNullOrWhiteSpace(companyCode))
-                    sql += "  AND w.COMPANY = $comp\n";
+                // 2.1) F-29 Excel
+                var format = JsonGetStringSafe(root, "format").Trim().ToLowerInvariant();
+                if (format == "xlsx")
+                {
+                    var bytes = ChemF29Export.Build(ChemF29Export.TemplatePath(baseDir), trips);
+                    var xlsxName = string.Create(CultureInfo.InvariantCulture, $"F-29_CHEM_{startDate:yyyyMMdd}_{endDate:yyyyMMdd}.xlsx");
 
-                sql += $"ORDER BY w.{dateField} ASC, w.TMIN ASC;";
+                    resp.StatusCode = 200;
+                    resp.ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                    resp.Headers["Content-Disposition"] = $"attachment; filename=\"{xlsxName}\"";
+                    resp.ContentLength64 = bytes.Length;
+                    await resp.OutputStream.WriteAsync(bytes, 0, bytes.Length, ct).ConfigureAwait(false);
+                    await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                    return;
+                }
 
-                // 3) Prepare response
-                var fileName = $"CHEM_receive_{startDate:yyyyMMdd}_{endDate:yyyyMMdd}.csv";
+                // 3) Prepare response (CSV)
+                // invariant: เครื่อง server เป็น th-TH (ปี พ.ศ.)
+                var fileName = string.Create(CultureInfo.InvariantCulture, $"CHEM_receive_{startDate:yyyyMMdd}_{endDate:yyyyMMdd}.csv");
 
                 resp.StatusCode = 200;
                 resp.ContentType = "text/csv; charset=utf-8";
@@ -548,7 +562,7 @@ namespace Uroboros
 
                 // 4) Stream CSV (UTF-8 BOM)
                 var exportedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-                var dateRangeText = $"{startDate:yyyy-MM-dd} to {endDate:yyyy-MM-dd}";
+                var dateRangeText = string.Create(CultureInfo.InvariantCulture, $"{startDate:yyyy-MM-dd} to {endDate:yyyy-MM-dd}");
 
                 await using var os = resp.OutputStream;
                 await using var sw = new StreamWriter(os, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), bufferSize: 64 * 1024, leaveOpen: true);
@@ -561,55 +575,56 @@ namespace Uroboros
                 WriteHeaderLineRef(sw, "Date Range", dateRangeText);
                 WriteHeaderLineRef(sw, "Product", productText);
                 WriteHeaderLineRef(sw, "Company", companyText);
+                foreach (var s in ChemReportData.Summarize(trips))
+                    WriteHeaderLineRef(sw, $"{s.Chemical} {ChemReportData.SideLabel(s.Side)}",
+                        $"{(s.Estimated ? "~" : "")}{s.Tonnes.ToString("0.000", CultureInfo.InvariantCulture)} t ({s.Trips} trips)");
                 WriteHeaderLineRef(sw, "Encoding", "UTF-8 with BOM");
                 WriteHeaderLineRef(sw, "------------------------------------------------------------", "");
 
-                sw.WriteLine(new string(',', 8));
-                sw.WriteLine("No.,Date,Product,Company,Truck,Type,Gross(In),Gross(Out),NetWeight");
+                const int csvCols = 19;
+                sw.WriteLine(new string(',', csvCols - 1));
+                sw.WriteLine("No.,Date,Product,Company,Truck,Type,Gross(In),Gross(Out),NetWeight," +
+                             "Time,SG,Temp(C),Volume(m3),Tank,LevelBefore,LevelAfter,Alloc(t),BillBook,BillNo");
+
+                static string N(double? v, string fmt) => v is { } x ? x.ToString(fmt, CultureInfo.InvariantCulture) : "";
 
                 int no = 0;
-
-                using var conn = SqliteUtil.OpenReadOnly(dbPath);
-                using var cmd = conn.CreateCommand();
-                cmd.CommandText = sql;
-                cmd.Parameters.AddWithValue("$stat", "2");
-                cmd.Parameters.AddWithValue("$d1", startDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                cmd.Parameters.AddWithValue("$d2", endDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                if (!string.IsNullOrWhiteSpace(productCode)) cmd.Parameters.AddWithValue("$prod", productCode);
-                if (!string.IsNullOrWhiteSpace(companyCode)) cmd.Parameters.AddWithValue("$comp", companyCode);
-
-                using var rdr = cmd.ExecuteReader();
-                while (rdr.Read())
+                foreach (var t in trips)
                 {
                     ct.ThrowIfCancellationRequested();
                     no++;
 
-                    var dText = (rdr["d"]?.ToString() ?? "").Trim(); // yyyy-MM-dd
                     var dateText = "";
-                    if (DateTime.TryParseExact(dText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+                    if (DateTime.TryParseExact(t.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
                         dateText = dt.ToString("d/M/yyyy", CultureInfo.InvariantCulture);
 
-                    var prodName = (rdr["ProductName"]?.ToString() ?? "").Trim();
-                    var compName = (rdr["CompanyName"]?.ToString() ?? "").Trim();
-                    var truck = (rdr["TRUCK"]?.ToString() ?? "").Trim();
-                    var typ = (rdr["CartypeName"]?.ToString() ?? "").Trim();
+                    var truckCells = new[]
+                    {
+                        no.ToString(CultureInfo.InvariantCulture), dateText, t.ProductName, t.CompanyName, t.Truck, t.TypeName,
+                        N(Math.Round(t.W1, 0), "0"), N(Math.Round(t.W2, 0), "0"), N(Math.Round(t.NetKg, 0), "0"),
+                        t.TimeIn, N(t.Sg, "0.00"), N(t.TempC, "0.0"), N(t.VolumeM3, "0.00"),
+                    };
+                    var billCells = new[] { t.BillBook, t.BillNo };
 
-                    var w1 = ReadDouble(rdr["W1"]);
-                    var w2 = ReadDouble(rdr["W2"]);
-                    var net = w1 - w2;
+                    if (t.Fills.Count == 0)
+                    {
+                        sw.WriteLine(string.Join(",", truckCells.Concat(new[] { "", "", "", "" }).Concat(billCells).Select(c => CsvCell(c))));
+                        continue;
+                    }
 
-                    var line =
-                        CsvCell(no.ToString(CultureInfo.InvariantCulture)) + "," +
-                        CsvCell(dateText) + "," +
-                        CsvCell(prodName) + "," +
-                        CsvCell(compName) + "," +
-                        CsvCell(truck) + "," +
-                        CsvCell(typ) + "," +
-                        CsvCell(Math.Round(w1, 0).ToString("0", CultureInfo.InvariantCulture)) + "," +
-                        CsvCell(Math.Round(w2, 0).ToString("0", CultureInfo.InvariantCulture)) + "," +
-                        CsvCell(Math.Round(net, 0).ToString("0", CultureInfo.InvariantCulture));
-
-                    sw.WriteLine(line);
+                    // รถเติมหลายถัง: แถวแรกข้อมูลรถครบ แถวถัดไปเฉพาะข้อมูลถัง
+                    for (int i = 0; i < t.Fills.Count; i++)
+                    {
+                        var f = t.Fills[i];
+                        var tankCells = new[]
+                        {
+                            f.Tank, N(f.LevelBefore, "0.0"), N(f.LevelAfter, "0.0"),
+                            (f.Estimated ? "~" : "") + N(f.Tonnes, "0.000"),
+                        };
+                        var lead = i == 0 ? truckCells : new string[truckCells.Length];
+                        var tail = i == 0 ? billCells : new string[billCells.Length];
+                        sw.WriteLine(string.Join(",", lead.Concat(tankCells).Concat(tail).Select(c => CsvCell(c))));
+                    }
 
                     if ((no % 200) == 0) await sw.FlushAsync().ConfigureAwait(false);
                 }
@@ -734,73 +749,46 @@ namespace Uroboros
                 var productCode = ChemLookup.ResolveCodeFromNameOrCode(dbPath, "PRODUCT", rawProduct);
                 var companyCode = ChemLookup.ResolveCodeFromNameOrCode(dbPath, "COMPANY", rawCompany);
 
-                // 2) Build SQL + params (SQLite)
-                var sql =
-                    "SELECT \n" +
-                    $"  w.{dateField} AS d,\n" +
-                    "  p.NAME AS ProductName,\n" +
-                    "  co.NAME AS CompanyName,\n" +
-                    "  w.TRUCK,\n" +
-                    "  ct.NAME AS CartypeName,\n" +
-                    "  w.W1, w.W2\n" +
-                    "FROM WDATA AS w\n" +
-                    "LEFT JOIN CARTYPE AS ct ON w.CARTYPE = ct.CODE\n" +
-                    "LEFT JOIN COMPANY AS co ON w.COMPANY = co.CODE\n" +
-                    "LEFT JOIN PRODUCT AS p ON w.PRODUCT = p.CODE\n" +
-                    "WHERE w.STAT = $stat\n" +
-                    $"  AND w.{dateField} BETWEEN $d1 AND $d2\n";
-
-                if (!string.IsNullOrWhiteSpace(productCode))
-                    sql += "  AND w.PRODUCT = $prod\n";
-                if (!string.IsNullOrWhiteSpace(companyCode))
-                    sql += "  AND w.COMPANY = $comp\n";
-
-                sql += $"ORDER BY w.{dateField} ASC, w.TMIN ASC;";
+                // 2) Load WDATA + sidecar fills (ถัง/ระดับ/ปันส่วน AB-CD)
+                var trips = ChemReportData.Load(dbPath, startDate, endDate, dateField, productCode, companyCode);
 
                 // 3) rows
                 var rows = new List<Dictionary<string, object?>>();
                 var no = 0;
-
-                using var conn = SqliteUtil.OpenReadOnly(dbPath);
-                using var cmd = conn.CreateCommand();
-                cmd.CommandText = sql;
-                cmd.Parameters.AddWithValue("$stat", "2");
-                cmd.Parameters.AddWithValue("$d1", startDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                cmd.Parameters.AddWithValue("$d2", endDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                if (!string.IsNullOrWhiteSpace(productCode)) cmd.Parameters.AddWithValue("$prod", productCode);
-                if (!string.IsNullOrWhiteSpace(companyCode)) cmd.Parameters.AddWithValue("$comp", companyCode);
-
-                using var rdr = cmd.ExecuteReader();
-                while (rdr.Read())
+                foreach (var t in trips)
                 {
                     ct.ThrowIfCancellationRequested();
                     no++;
 
-                    var dText = (rdr["d"]?.ToString() ?? "").Trim();
-                    var dIso = "";
-                    if (DateTime.TryParseExact(dText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-                        dIso = dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-                    var prodName = (rdr["ProductName"]?.ToString() ?? "").Trim();
-                    var compName = (rdr["CompanyName"]?.ToString() ?? "").Trim();
-                    var truck = (rdr["TRUCK"]?.ToString() ?? "").Trim();
-                    var typ = (rdr["CartypeName"]?.ToString() ?? "").Trim();
-
-                    var w1 = ReadDouble(rdr["W1"]);
-                    var w2 = ReadDouble(rdr["W2"]);
-                    var net = w1 - w2;
-
                     rows.Add(new Dictionary<string, object?>
                     {
                         ["No"] = no,
-                        ["Date"] = dIso,
-                        ["Product"] = prodName,
-                        ["Company"] = compName,
-                        ["Truck"] = truck,
-                        ["Type"] = typ,
-                        ["GrossIn"] = (long)Math.Round(w1, 0, MidpointRounding.AwayFromZero),
-                        ["GrossOut"] = (long)Math.Round(w2, 0, MidpointRounding.AwayFromZero),
-                        ["NetWeight"] = (long)Math.Round(net, 0, MidpointRounding.AwayFromZero),
+                        ["Date"] = t.Date,
+                        ["Time"] = t.TimeIn,
+                        ["Product"] = t.ProductName,
+                        ["Company"] = t.CompanyName,
+                        ["Truck"] = t.Truck,
+                        ["Type"] = t.TypeName,
+                        ["GrossIn"] = (long)Math.Round(t.W1, 0, MidpointRounding.AwayFromZero),
+                        ["GrossOut"] = (long)Math.Round(t.W2, 0, MidpointRounding.AwayFromZero),
+                        ["NetWeight"] = (long)Math.Round(t.NetKg, 0, MidpointRounding.AwayFromZero),
+                        ["Chemical"] = t.Chemical,
+                        ["HasSidecar"] = t.HasSidecar,
+                        ["IsWash"] = t.IsWash,
+                        ["SG"] = t.Sg,
+                        ["TempC"] = t.TempC,
+                        ["VolumeM3"] = t.VolumeM3 is { } v ? Math.Round(v, 2) : null,
+                        ["BillBook"] = t.BillBook,
+                        ["BillNo"] = t.BillNo,
+                        ["Fills"] = t.Fills.Select(f => new Dictionary<string, object?>
+                        {
+                            ["Tank"] = f.Tank,
+                            ["Side"] = f.Side,
+                            ["LevelBefore"] = f.LevelBefore,
+                            ["LevelAfter"] = f.LevelAfter,
+                            ["Tonnes"] = f.Tonnes,
+                            ["Estimated"] = f.Estimated,
+                        }).ToList(),
                     });
                 }
 
@@ -819,7 +807,16 @@ namespace Uroboros
                         ["companyCode"] = companyCode ?? "",
                         ["rows"] = rows.Count
                     },
-                    ["rows"] = rows
+                    ["rows"] = rows,
+                    ["summary"] = ChemReportData.Summarize(trips).Select(s => new Dictionary<string, object?>
+                    {
+                        ["Chemical"] = s.Chemical,
+                        ["Side"] = s.Side,
+                        ["Label"] = ChemReportData.SideLabel(s.Side),
+                        ["Trips"] = s.Trips,
+                        ["Tonnes"] = s.Tonnes,
+                        ["Estimated"] = s.Estimated,
+                    }).ToList()
                 };
 
                 await LookupHandlers.WriteJsonAsync(resp, payloadObj, ct).ConfigureAwait(false);

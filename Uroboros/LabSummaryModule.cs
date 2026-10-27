@@ -166,20 +166,6 @@ public static class LabSummaryModule
         return nowLocal.Date.AddDays(-1).AddHours(lastStep);
     }
 
-    private static int? GetLatestFourHourAnchorHour(DateTime nowLocal)
-    {
-        var candidates = new[] { 1, 5, 9, 13, 17, 21 };
-        int? best = null;
-
-        foreach (var h in candidates)
-        {
-            if (h <= nowLocal.Hour)
-                best = h;
-        }
-
-        return best;
-    }
-
     private static List<LabPointDto> QueryLabRowsByEquipmentAndParamInWindow(
         SqliteConnection conn,
         string equipmentName,
@@ -363,34 +349,50 @@ ORDER BY sample_date DESC, sample_time DESC, param_name ASC, equipment_name ASC;
             [1067] = "TW4 CL"
         };
 
-        var anchorHour = GetLatestFourHourAnchorHour(nowLocal);
+        return new { items = QueryStatusItems(conn, statusMap, nowLocal) };
+    }
+
+    // zone3: ค่าล่าสุดที่ไม่ null ของแต่ละพารามิเตอร์ ตามรอบเก็บตัวอย่าง
+    //   CW/FW ราย 4 ชม. (01,05,09,13,17,21) → 12:00 ใช้ 09:00
+    //   TW    ราย 2 ชม. (01,03,...,23)      → 12:00 ใช้ 11:00
+    // ถ้ารอบล่าสุดยังไม่มีผล ให้ถอยไปรอบก่อนหน้า ไม่เกิน 6 รอบ (= ช่วงเดียวกับกราฟ zone4)
+    // ไม่มีค่าเลยในช่วงนั้น → active=false (จุดดำ)
+    internal const int StatusLookbackSlots = 6;
+
+    internal static int GetStatusStepHours(string key) =>
+        key.StartsWith("TW", StringComparison.OrdinalIgnoreCase) ? 2 : 4;
+
+    internal static List<LabStatusItemDto> QueryStatusItems(
+        SqliteConnection conn,
+        IReadOnlyDictionary<int, string> statusMap,
+        DateTime nowLocal)
+    {
         var items = new List<LabStatusItemDto>();
-
-        if (!anchorHour.HasValue)
-            return new { items };
-
-        var anchorDate = nowLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var anchorTime = $"{anchorHour.Value:00}:00";
 
         foreach (var kv in statusMap)
         {
+            var step = GetStatusStepHours(kv.Value);
+            var anchor = GetLatestStepAnchor(nowLocal, stepHours: step, firstHour: 1);
+            var from = anchor.AddHours(-step * (StatusLookbackSlots - 1));
+
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
 SELECT
-    configparam_id,
+    sample_date,
+    sample_time,
     value_real,
     value_text
 FROM lab_import_daily
 WHERE configparam_id = $cfg
-  AND sample_date = $sample_date
-  AND sample_time = $sample_time
+  AND (sample_date || ' ' || sample_time) >= $from_local
+  AND (sample_date || ' ' || sample_time) <= $anchor_local
   AND (value_real IS NOT NULL OR value_text IS NOT NULL)
 ORDER BY sample_date DESC, sample_time DESC
 LIMIT 1;
 ";
             cmd.Parameters.AddWithValue("$cfg", kv.Key);
-            cmd.Parameters.AddWithValue("$sample_date", anchorDate);
-            cmd.Parameters.AddWithValue("$sample_time", anchorTime);
+            cmd.Parameters.AddWithValue("$from_local", from.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+            cmd.Parameters.AddWithValue("$anchor_local", anchor.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
 
             using var rd = cmd.ExecuteReader();
             if (rd.Read())
@@ -400,6 +402,7 @@ LIMIT 1;
                     key = kv.Value,
                     configparam_id = kv.Key,
                     active = true,
+                    ts_local = $"{rd["sample_date"]} {rd["sample_time"]}",
                     value_real = rd["value_real"] == DBNull.Value ? null : Convert.ToDouble(rd["value_real"], CultureInfo.InvariantCulture),
                     value_text = rd["value_text"] == DBNull.Value ? null : rd["value_text"]?.ToString()
                 });
@@ -415,7 +418,7 @@ LIMIT 1;
             }
         }
 
-        return new { items };
+        return items;
     }
 
     private static object QueryZone4Series(SqliteConnection conn, string filter, DateTime nowLocal)
@@ -553,11 +556,12 @@ LIMIT $take;
         public string? value_text { get; set; }
     }
 
-    private sealed class LabStatusItemDto
+    internal sealed class LabStatusItemDto
     {
         public string key { get; set; } = "";
         public int configparam_id { get; set; }
         public bool active { get; set; }
+        public string? ts_local { get; set; }
         public double? value_real { get; set; }
         public string? value_text { get; set; }
     }

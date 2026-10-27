@@ -87,6 +87,21 @@ public sealed class StageGate
 
     public void Pause() => Interlocked.Exchange(ref _paused, 1);
     public void Resume() => Interlocked.Exchange(ref _paused, 0);
+
+    // ✅ Resume epoch: TriggerLoop re-seeds every job's NextRunUtc when this changes.
+    // kick=true  -> enabled jobs run right away (staggered)  [admin resume]
+    // kick=false -> jobs restart a full interval from now     [after sequential start already ran them]
+    private long _resumeEpoch;
+    private int _lastResumeKick;
+    public long ResumeEpoch => Interlocked.Read(ref _resumeEpoch);
+    public bool LastResumeKick => Volatile.Read(ref _lastResumeKick) == 1;
+
+    public void Resume(bool kick)
+    {
+        Volatile.Write(ref _lastResumeKick, kick ? 1 : 0);
+        Interlocked.Exchange(ref _paused, 0);
+        Interlocked.Increment(ref _resumeEpoch);
+    }
 }
 
 
@@ -171,6 +186,56 @@ public sealed class Scheduler
         return _inbox.Writer.TryWrite(task);
     }
 
+    // ==============================
+    // RunNowAsync: run one task immediately (ignores pause gate + run policy) and await its outcome.
+    // Used by StartupSequencer to run tasks strictly one at a time.
+    // ==============================
+    public sealed record RunOutcome(string Status, long? DurationMs, string? Error); // ok | fail | timeout | canceled | rejected
+
+    private sealed class TrackedTask : IEngineTask
+    {
+        public TrackedTask(IEngineTask inner) => Inner = inner;
+        public IEngineTask Inner { get; }
+        public TaskSpec Spec => Inner.Spec;
+        public Task ExecuteAsync(EngineContext ctx, CancellationToken ct) => Inner.ExecuteAsync(ctx, ct);
+        public TaskCompletionSource<RunOutcome> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Guid? RunningId;
+    }
+
+    public async Task<RunOutcome> RunNowAsync(IEngineTask task, TimeSpan waitTimeout, CancellationToken ct)
+    {
+        var name = task.Spec.Name;
+
+        if (!_isTaskEnabled(name))
+            return new RunOutcome("rejected", null, "disabled");
+
+        // same task already running (e.g. fired by trigger loop just before pause) -> wait for it instead of overlapping
+        var waitDeadline = DateTimeOffset.UtcNow + waitTimeout;
+        if (IsRunningByName(name))
+        {
+            while (IsRunningByName(name))
+            {
+                if (DateTimeOffset.UtcNow >= waitDeadline)
+                    return new RunOutcome("timeout", null, "previous run still in progress");
+                await Task.Delay(250, ct).ConfigureAwait(false);
+            }
+            return new RunOutcome("ok", null, "joined in-flight run");
+        }
+
+        var tracked = new TrackedTask(task);
+        if (!_inbox.Writer.TryWrite(tracked))
+            return new RunOutcome("rejected", null, "inbox closed");
+
+        var finished = await Task.WhenAny(tracked.Done.Task, Task.Delay(waitTimeout, ct)).ConfigureAwait(false);
+        if (finished == tracked.Done.Task)
+            return await tracked.Done.Task.ConfigureAwait(false);
+
+        // wait timed out (or sequence canceled) -> cancel the run so it doesn't overlap the next task
+        if (tracked.RunningId is { } rid) Cancel(rid);
+        ct.ThrowIfCancellationRequested();
+        return new RunOutcome("timeout", (long)waitTimeout.TotalMilliseconds, $"no result after {(long)waitTimeout.TotalMilliseconds} ms");
+    }
+
     public IReadOnlyCollection<RunningTaskInfo> SnapshotRunning()
         => _running.Values.OrderBy(x => x.StartedAt).ToList();
 
@@ -239,6 +304,10 @@ public sealed class Scheduler
 
                 _running[id] = info;
 
+                var tracked = task as TrackedTask;
+                if (tracked is not null) tracked.RunningId = id;
+                RunOutcome? outcome = null;
+
                 long? durMs = null;
 
                 try
@@ -252,22 +321,28 @@ public sealed class Scheduler
                     _health?.MarkOk(spec.Name, DateTimeOffset.UtcNow, durMs.Value);
 
                     _ctx.Log.Info($"[TASK] OK    {spec.Name} ({durMs} ms)");
+                    outcome = new RunOutcome("ok", durMs, null);
                 }
                 catch (OperationCanceledException)
                 {
                     durMs ??= null;
                     _ctx.Log.Warn($"[TASK] CANCELED {spec.Name}");
+                    var timedOut = !ct.IsCancellationRequested && spec.Timeout is not null;
+                    outcome = new RunOutcome(timedOut ? "timeout" : "canceled",
+                        (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds, timedOut ? "spec timeout" : null);
                 }
                 catch (Exception ex)
                 {
                     // keep message short
                     _health?.MarkFail(spec.Name, DateTimeOffset.UtcNow, ex.Message, durMs);
                     _ctx.Log.Error(ex, $"[TASK] FAIL {spec.Name}");
+                    outcome = new RunOutcome("fail", (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds, ex.Message);
                 }
                 finally
                 {
                     _running.TryRemove(id, out _);
                     _sem.Release();
+                    tracked?.Done.TrySetResult(outcome ?? new RunOutcome("canceled", null, null));
 
                     // coalesce: run again once after done if pending AND enabled AND not paused
                     if (_coalescePending.TryRemove(spec.Name, out _))
@@ -817,7 +892,7 @@ public sealed class Rcv38RefreshTask : IEngineTask
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
     {
-        var url = "http://172.16.193.162/smartmap/newgraph/rcv_qry.php?rtu=rcv38&rtu_f=p";
+        var url = "http://172.16.193.162/smartmap/newgraph/rcv_set.php?rtu=RCV38&rtu_f=p";
         var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
 
         // ✅ สร้างตารางถ้ายังไม่มี (กัน “ยังไม่มี OneValuemetrics”)
@@ -974,6 +1049,12 @@ public sealed class AquadatQueryTask : IEngineTask
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
     {
+        if (Uroboros.StageManager.Current != 1)
+        {
+            ctx.Log.Info($"[AQUADAT] Skipped: stage={Uroboros.StageManager.Current}");
+            return;
+        }
+
         ctx.Log.Info("[AQUADAT] start");
 
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
@@ -1231,6 +1312,105 @@ public sealed class AquadatQueryTask : IEngineTask
         AQtable.VacuumDb(dbPath);
 
         ctx.Log.Info("[AQUADAT] OK");
+    }
+}
+
+// ==============================
+// OPERATOR query task (1036 IDs, default 30 min)
+// Reads operator_configids.json, fetches from Aquadat, writes to AQ_readings_operator_v1
+// ==============================
+public sealed class OperatorQueryTask : IEngineTask
+{
+    public TaskSpec Spec { get; set; } = new TaskSpec(
+        Name: "Operator.refresh",
+        Group: "AQUADAT",
+        Priority: TaskPriority.Normal,
+        Policy: RunPolicy.DropIfRunning,
+        Timeout: TimeSpan.FromMinutes(10)
+    );
+
+    public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
+    {
+        var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+
+        // ✅ check/create AQ_readings_operator_v1 every run (Initialize() is once-per-process and
+        //    data.db can be swapped by DB_download) — /api/operator/data reads this table
+        try { AQtable.EnsureOperatorTable(dbPath); }
+        catch (Exception ex) { ctx.Log.Error(ex, "[OPERATOR] ensure table failed"); }
+
+        if (Uroboros.StageManager.Current != 1)
+        {
+            ctx.Log.Info($"[OPERATOR] Skipped: stage={Uroboros.StageManager.Current}");
+            return;
+        }
+
+        ctx.Log.Info("[OPERATOR] start");
+
+        AQtable.Initialize(dbPath);
+
+        // Load operator_configids.json
+        var jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "operator_configids.json");
+        if (!File.Exists(jsonPath))
+        {
+            ctx.Log.Warn("[OPERATOR] operator_configids.json not found, skipping");
+            return;
+        }
+
+        List<Dictionary<string, JsonElement>> configList;
+        try
+        {
+            var jsonText = await File.ReadAllTextAsync(jsonPath, ct).ConfigureAwait(false);
+            configList = JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(jsonText)
+                         ?? new();
+        }
+        catch (Exception ex)
+        {
+            ctx.Log.Error(ex, "[OPERATOR] Failed to load operator_configids.json");
+            return;
+        }
+
+        if (configList.Count == 0) { ctx.Log.Info("[OPERATOR] empty config list"); return; }
+
+        // Convert to the dict format ProcessMultiAsync expects
+        var bypassList = configList.Select(d => new Dictionary<string, string>
+        {
+            ["configID"] = d.TryGetValue("configID", out var cid) ? cid.ToString() : "",
+            ["plant"]    = d.TryGetValue("plant", out var pl) ? pl.ToString() : "MS",
+            ["station"]  = d.TryGetValue("station", out var st) ? st.ToString() : "",
+        }).ToList();
+
+        var bypassJsonText = JsonSerializer.Serialize(bypassList);
+
+        var todayDt = DateTime.Today;
+        var today = todayDt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var yesterday = todayDt.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var aqFast = new AquadatFastCli.AquadatFastQuery();
+        var req = new AquadatFastCli.MultiOutputRequest
+        {
+            BeginDtString = yesterday,
+            EndDtString = today,
+            RemoveOddHour = false,
+            Token = "",
+            ForcePlantText = "",
+            Mode = AquadatFastCli.RunMode.WriteDbOnly,
+            IncludeDateTimeColumn = true,
+        };
+
+        req.ExternalJsonByKey["MAIN"] = bypassJsonText;
+        req.DbWriteByKey["MAIN"] = true;
+        req.DbPathByKey["MAIN"] = dbPath;
+        req.DbPrefixByKey["MAIN"] = "OPERATOR";
+
+        try
+        {
+            await aqFast.ProcessMultiAsync(req).ConfigureAwait(false);
+            ctx.Log.Info("[OPERATOR] OK");
+        }
+        catch (Exception ex)
+        {
+            ctx.Log.Error(ex, "[OPERATOR] ProcessMultiAsync failed");
+        }
     }
 }
 
@@ -1582,6 +1762,8 @@ public sealed class DbDownloadTask : IEngineTask
         }
 
         // 3+4) pause scheduler, drain running tasks, clear pools, swap file, restore attributes
+        // remember prior state: if the engine was already paused (e.g. sequential start), don't resume it here
+        var wasPaused = _gate.IsPaused;
         _gate.Pause();
 
         // cancel every other running task except this one (CancelAll would cancel ourselves too)
@@ -1638,6 +1820,14 @@ public sealed class DbDownloadTask : IEngineTask
 
                 var ts = File.GetLastWriteTime(targetDb);
                 ctx.Log.Info($"[DB] download complete | file=data.db | localTs={ts:yyyy-MM-dd HH:mm:ss}");
+
+                // ✅ new data.db may not have every table (e.g. AQ_readings_operator_v1) -> re-run schema init on it
+                try
+                {
+                    AQtable.ResetInitialization();
+                    AQtable.Initialize(targetDb);
+                }
+                catch (Exception schemaEx) { ctx.Log.Warn($"[DB] post-swap schema init failed: {schemaEx.Message}"); }
             }
             catch (Exception ex)
             {
@@ -1655,7 +1845,7 @@ public sealed class DbDownloadTask : IEngineTask
         }
         finally
         {
-            _gate.Resume();
+            if (!wasPaused) _gate.Resume();
         }
     }
 }
@@ -1859,6 +2049,263 @@ public sealed class LabImportTask : IEngineTask
 }
 #endregion
 
+#region AQUADAT PING TASK
+
+// ==============================
+// Aquadat.ping — pings Aquadat every 60s, manages stage & IotRoom registration
+// ==============================
+public sealed class AquadatPingTask : IEngineTask
+{
+    public TaskSpec Spec { get; } = new TaskSpec(
+        Name: "Aquadat.ping",
+        Group: "AQUADAT",
+        Priority: TaskPriority.High,
+        Policy: RunPolicy.SkipIfRunning,
+        Timeout: TimeSpan.FromSeconds(15)
+    );
+
+    // IotRoom state
+    private static string? _iotKey = null;
+    private static readonly object _keyLock = new();
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(6) };
+
+    // BellBeast base (can override via env BELLBEAST_URL)
+    // BellBeast runs plain HTTP on port 443 (Kestrel Url = "http://*:443")
+    private static readonly string BellBeastBase =
+        Environment.GetEnvironmentVariable("BELLBEAST_URL") ?? "http://localhost:443";
+
+    // Aquadat ping endpoint — just the login/health URL
+    private static readonly string AquadatPingUrl =
+        Environment.GetEnvironmentVariable("AQUADAT_PING_URL") ?? "http://aquadat.mwa.co.th:12007/api/aquaDATService/Enroll";
+
+    public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        bool reachable = false;
+
+        // 1) Ping Aquadat
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, AquadatPingUrl);
+            req.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            reachable = (int)resp.StatusCode < 500;
+        }
+        catch { reachable = false; }
+
+        sw.Stop();
+        var pingMs = (int)sw.ElapsedMilliseconds;
+        ctx.Log.Info($"[PING] Aquadat reachable={reachable} ({pingMs}ms) stage={StageManager.Current}");
+
+        // 2) Stage transition
+        int prevStage = StageManager.Current;
+        if (reachable)
+        {
+            if (prevStage == 0)
+            {
+                var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+                int earlyPending = 0;
+                try { earlyPending = await AQtable.CountPendingAsync(dbPath, ct).ConfigureAwait(false); } catch { }
+
+                if (earlyPending == 0)
+                {
+                    ctx.Log.Info("[PING] stage 0→1: Aquadat back online, no pending records");
+                    StageManager.SetStage(1);
+                }
+                else
+                {
+                    ctx.Log.Info($"[PING] stage 0→2: Aquadat back online, {earlyPending} pending records, starting sync");
+                    StageManager.SetStage(2);
+                    _ = Task.Run(() => SyncPendingAsync(ctx, CancellationToken.None), CancellationToken.None);
+                }
+            }
+            else if (prevStage == 2)
+            {
+                // Retry sync if previous attempt failed (stage stuck at 2)
+                ctx.Log.Info("[PING] stage still 2: retrying sync");
+                _ = Task.Run(() => SyncPendingAsync(ctx, CancellationToken.None), CancellationToken.None);
+            }
+            // stage 1: stay
+        }
+        else
+        {
+            if (prevStage == 1)
+            {
+                ctx.Log.Info("[PING] stage 1→0: Aquadat unreachable");
+                StageManager.SetStage(0);
+            }
+            // stage 0 or 2: stay (if mid-sync and Aquadat drops again, remain stage 2 for next retry)
+        }
+
+        // 3) Count pending records
+        int pending = 0;
+        try
+        {
+            var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+            pending = AQtable.CountPendingAsync(dbPath).GetAwaiter().GetResult();
+        }
+        catch { }
+
+        // 4) Register/heartbeat with BellBeast IotRoom
+        await IotHeartbeatAsync(ctx, reachable, pingMs, pending, ct).ConfigureAwait(false);
+    }
+
+    private static async Task IotHeartbeatAsync(EngineContext ctx, bool reachable, int pingMs, int pending, CancellationToken ct)
+    {
+        try
+        {
+            // Ensure we have a key
+            if (_iotKey == null)
+                await JoinAsync(ctx, ct).ConfigureAwait(false);
+
+            if (_iotKey == null)
+            {
+                ctx.Log.Warn($"[PING] IotRoom join failed — BellBeast unreachable at {BellBeastBase}");
+                return;
+            }
+
+            // PostData
+            var state = new
+            {
+                stage = StageManager.Current,
+                aquadat_reachable = reachable,
+                last_ping_ms = pingMs,
+                pending_count = pending
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(new { Key = _iotKey, Data = state });
+            using var dataReq = new HttpRequestMessage(HttpMethod.Post, $"{BellBeastBase}/api/iot/room/data");
+            dataReq.Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            using var dataResp = await _http.SendAsync(dataReq, ct).ConfigureAwait(false);
+            ctx.Log.Info($"[PING] IotRoom data POST → {(int)dataResp.StatusCode}");
+
+            if (dataResp.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // key expired — rejoin
+                lock (_keyLock) _iotKey = null;
+                await JoinAsync(ctx, ct).ConfigureAwait(false);
+            }
+
+            // Poll (heartbeat prevents 5-min expire)
+            if (_iotKey != null)
+            {
+                var pollJson = System.Text.Json.JsonSerializer.Serialize(new { Key = _iotKey });
+                using var pollReq = new HttpRequestMessage(HttpMethod.Post, $"{BellBeastBase}/api/iot/room/poll");
+                pollReq.Content = new System.Net.Http.StringContent(pollJson, System.Text.Encoding.UTF8, "application/json");
+                await _http.SendAsync(pollReq, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Log.Warn($"[PING] IotRoom heartbeat failed: {ex.Message}");
+        }
+    }
+
+    private static async Task JoinAsync(EngineContext ctx, CancellationToken ct)
+    {
+        var url = $"{BellBeastBase}/api/iot/room/join";
+        ctx.Log.Info($"[PING] IotRoom join → {url}");
+        try
+        {
+            var body = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                DeviceName = "aquadat-connector",
+                DeviceType = "service-monitor"
+            });
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            req.Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json");
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            ctx.Log.Info($"[PING] IotRoom join response {(int)resp.StatusCode}: {text}");
+            if (resp.IsSuccessStatusCode)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(text);
+                if (doc.RootElement.TryGetProperty("key", out var kv))
+                {
+                    lock (_keyLock) _iotKey = kv.GetString();
+                    ctx.Log.Info($"[PING] IotRoom key acquired: {_iotKey}");
+                }
+                else
+                {
+                    ctx.Log.Warn($"[PING] IotRoom join succeeded but no 'key' in response: {text}");
+                }
+            }
+            else
+            {
+                ctx.Log.Warn($"[PING] IotRoom join failed {(int)resp.StatusCode}: {text}");
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Log.Warn($"[PING] IotRoom join exception: {ex.Message}");
+        }
+    }
+
+    // Sync stage-0 pending records (synced=0) back to Aquadat
+    private static async Task SyncPendingAsync(EngineContext ctx, CancellationToken ct)
+    {
+        ctx.Log.Info("[SYNC] Starting pending records sync to Aquadat");
+        try
+        {
+            var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+
+            // Check pending count before attempting login — if nothing to sync, go straight to stage 1
+            var earlyCount = await AQtable.CountPendingAsync(dbPath).ConfigureAwait(false);
+            if (earlyCount == 0)
+            {
+                ctx.Log.Info("[SYNC] No pending records → stage 1 (skipped login)");
+                StageManager.SetStage(1);
+                return;
+            }
+
+            // Login to Aquadat using existing AquadatFastQuery (reads init.ini internally)
+            var aqQuery = new AquadatFastCli.AquadatFastQuery();
+            string token;
+            try
+            {
+                token = await aqQuery.LoginToAPI(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                ctx.Log.Error(ex, "[SYNC] Login failed, staying stage 2");
+                return;
+            }
+
+            int batchSize = 100;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var rows = await AQtable.ReadPendingBatchAllTablesAsync(dbPath, batchSize, ct).ConfigureAwait(false);
+                if (rows.Count == 0)
+                {
+                    ctx.Log.Info("[SYNC] All pending records synced → stage 1");
+                    StageManager.SetStage(1);
+                    return;
+                }
+
+                try
+                {
+                    await AQtable.WritePendingToAquadatAsync(token, rows, ct).ConfigureAwait(false);
+                    await AQtable.MarkSyncedAllTablesAsync(dbPath, rows, ct).ConfigureAwait(false);
+                    ctx.Log.Info($"[SYNC] Synced {rows.Count} records");
+                }
+                catch (Exception ex)
+                {
+                    ctx.Log.Error(ex, "[SYNC] Batch write failed, will retry next ping cycle");
+                    return; // stay stage 2, retry when ping fires again
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ctx.Log.Error(ex, "[SYNC] Unexpected error, staying stage 2");
+        }
+    }
+}
+
+#endregion
+
 #region WEB Listener
 
 // ==============================
@@ -1879,6 +2326,10 @@ public sealed class WebListener
     private readonly NextRunTracker _nextRun;
     private readonly IPtcSeriesProvider _ptc;
     private readonly WayfarerIntegration _wayfarer;
+
+    // set by Main after construction (optional so existing ctor callers stay valid)
+    public StartupSequencer? Sequencer { get; init; }
+
     public WebListener(
         EngineContext ctx, Scheduler sched, StageGate gate, TaskRegistry reg,
         AqApiModule.IAqFastApi aq, TaskConfigService cfg, TaskHealthTracker health,
@@ -2265,19 +2716,89 @@ public sealed class WebListener
                 return;
             }
 
-            // POST /admin/pause  (pause only)
+            // POST /admin/pause  (pause only — also stops a running sequential start, otherwise it would resume at the end)
             if (req.HttpMethod == "POST" && path == "/admin/pause")
             {
+                Sequencer?.Cancel();
                 _gate.Pause();
                 await WriteJsonAsync(hc, 200, new { ok = true, paused = true, serverTsUtc = _ctx.Clock.UtcNow });
                 return;
             }
 
             // POST /admin/resume
+            // ✅ kick: enabled tasks run right away (TriggerLoop re-seeds NextRunUtc) instead of waiting a full interval
             if (req.HttpMethod == "POST" && path == "/admin/resume")
             {
-                _gate.Resume();
-                await WriteJsonAsync(hc, 200, new { ok = true, paused = false, serverTsUtc = _ctx.Clock.UtcNow });
+                if (Sequencer?.IsRunning == true)
+                {
+                    await WriteJsonAsync(hc, 409, new { ok = false, error = "sequence_running", serverTsUtc = _ctx.Clock.UtcNow });
+                    return;
+                }
+
+                _gate.Resume(kick: true);
+                await WriteJsonAsync(hc, 200, new { ok = true, paused = false, kicked = true, serverTsUtc = _ctx.Clock.UtcNow });
+                return;
+            }
+
+            // POST /admin/sequence/start  body: {source} -> run every enabled task one at a time, then resume
+            if (req.HttpMethod == "POST" && path == "/admin/sequence/start")
+            {
+                if (Sequencer is null)
+                {
+                    await WriteJsonAsync(hc, 503, new { ok = false, error = "sequencer_unavailable" });
+                    return;
+                }
+
+                string source = "admin";
+                try
+                {
+                    var body = await ReadBodyAsync(req, ct);
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                        doc.RootElement.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String)
+                        source = s.GetString() ?? source;
+                }
+                catch { /* bad body -> default source */ }
+
+                var (started, runId, _) = Sequencer.Start(source);
+                await WriteJsonAsync(hc, started ? 202 : 409, started
+                    ? new { ok = true, runId, error = (string?)null, serverTsUtc = _ctx.Clock.UtcNow }
+                    : new { ok = false, runId, error = (string?)"already_running", serverTsUtc = _ctx.Clock.UtcNow });
+                return;
+            }
+
+            // GET /admin/sequence/status
+            if (req.HttpMethod == "GET" && path == "/admin/sequence/status")
+            {
+                if (Sequencer is null)
+                {
+                    await WriteJsonAsync(hc, 503, new { ok = false, error = "sequencer_unavailable" });
+                    return;
+                }
+
+                var st = Sequencer.GetStatus();
+                await WriteJsonAsync(hc, 200, new
+                {
+                    ok = true,
+                    st.State,
+                    st.RunId,
+                    st.Source,
+                    st.StartedAtUtc,
+                    st.FinishedAtUtc,
+                    st.CurrentIndex,
+                    st.Total,
+                    paused = _gate.IsPaused,
+                    steps = st.Steps,
+                    serverTsUtc = _ctx.Clock.UtcNow
+                });
+                return;
+            }
+
+            // POST /admin/sequence/cancel
+            if (req.HttpMethod == "POST" && path == "/admin/sequence/cancel")
+            {
+                var canceled = Sequencer?.Cancel() ?? false;
+                await WriteJsonAsync(hc, 200, new { ok = true, canceled, serverTsUtc = _ctx.Clock.UtcNow });
                 return;
             }
 
@@ -2504,6 +3025,21 @@ public sealed class WebListener
                 }
             }
 
+            if (path == "/api/wdata")
+            {
+                if (req.HttpMethod == "OPTIONS")
+                {
+                    WdataHandlers.WritePreflight(hc);
+                    return;
+                }
+
+                if (req.HttpMethod == "GET")
+                {
+                    await WdataHandlers.HandleWdataAsync(hc, _ctx, ct);
+                    return;
+                }
+            }
+
             if (path == "/api/event/summary")
             {
                 if (req.HttpMethod == "OPTIONS")
@@ -2525,9 +3061,22 @@ public sealed class WebListener
                 return;
             }
 
+            // Chem lab QC for LabVenture (LAB_* in chemlab.db) — see Listener_CHEMLAB.cs
+            if (ChemLabHandlers.Matches(path))
+            {
+                await ChemLabHandlers.HandleAsync(hc, path, ct).ConfigureAwait(false);
+                return;
+            }
+
             if (req.HttpMethod == "POST" && path == "/api/lab/summary")
             {
                 await LabSummaryModule.HandlePostAsync(hc, _jsonOpt, ct).ConfigureAwait(false);
+                return;
+            }
+
+            if (req.HttpMethod == "GET" && path == "/api/clarifier/summary")
+            {
+                await ClarifierSummaryModule.HandleGetAsync(hc).ConfigureAwait(false);
                 return;
             }
 
@@ -2542,6 +3091,159 @@ public sealed class WebListener
                 {
                     await WriteJsonAsync(hc, 500, new { ok = false, error = testEx.Message });
                 }
+                return;
+            }
+
+            // ---- CLAW endpoints (MCP) ----
+            if (path == "/api/claw/summary")
+            {
+                if (req.HttpMethod == "OPTIONS") { ClawHandlers.WritePreflight(hc); return; }
+                if (req.HttpMethod == "GET")
+                {
+                    await ClawHandlers.HandleClawSummaryAsync(hc, _ctx, ct);
+                    return;
+                }
+            }
+
+            if (req.HttpMethod == "GET" && path == "/api/claw/schema")
+            {
+                await ClawHandlers.HandleClawSchemaAsync(hc, _ctx, ct);
+                return;
+            }
+
+            // ---- Alarm engine endpoints ----
+            if (req.HttpMethod == "GET" && path == "/api/metrics/schema")
+            {
+                await MetricsSchemaHandlers.HandleSchemaAsync(hc, _ctx, ct);
+                return;
+            }
+
+            if (req.HttpMethod == "GET" && path == "/api/alarm/monitor")
+            {
+                await MetricsSchemaHandlers.HandleMonitorAsync(hc, _ctx, ct);
+                return;
+            }
+
+            if (req.HttpMethod == "GET" && path == "/api/metrics/history")
+            {
+                await MetricsSchemaHandlers.HandleHistoryAsync(hc, _ctx, ct);
+                return;
+            }
+
+            if (req.HttpMethod == "GET" && path == "/api/alarm/state")
+            {
+                await MetricsSchemaHandlers.HandleStateAsync(hc, _ctx, ct);
+                return;
+            }
+
+            // POST /api/operator/record — receive LabVenture writes in stage 0
+            if (req.HttpMethod == "POST" && path == "/api/operator/record")
+            {
+                var body = await ReadBodyAsync(req, ct);
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+
+                    root.TryGetProperty("station_id", out var stationEl);
+                    var stationId = stationEl.ValueKind == JsonValueKind.String ? stationEl.GetString() ?? "" : "";
+
+                    if (!root.TryGetProperty("records", out var recordsEl) || recordsEl.ValueKind != JsonValueKind.Array)
+                    {
+                        await WriteJsonAsync(hc, 400, new { ok = false, error = "records array required" });
+                        return;
+                    }
+
+                    var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+                    int saved = 0;
+
+                    foreach (var rec in recordsEl.EnumerateArray())
+                    {
+                        int cfgId = 0; int plantId = 1;
+                        string transType = ""; string ts = ""; double? val = null; string? valTxt = null;
+
+                        if (rec.TryGetProperty("configparam_id", out var cfgEl)) cfgId = cfgEl.ValueKind == JsonValueKind.Number ? cfgEl.GetInt32() : 0;
+                        if (rec.TryGetProperty("plant_id", out var pEl) && pEl.ValueKind == JsonValueKind.Number) plantId = pEl.GetInt32();
+                        if (rec.TryGetProperty("trans_type", out var ttEl) && ttEl.ValueKind == JsonValueKind.String) transType = ttEl.GetString() ?? "";
+                        if (rec.TryGetProperty("trans_value", out var tvEl) && tvEl.ValueKind == JsonValueKind.String)
+                        {
+                            var vStr = tvEl.GetString() ?? "";
+                            if (double.TryParse(vStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var dv))
+                                val = dv;
+                            else
+                                valTxt = vStr;
+                        }
+
+                        // Build ISO timestamp from trans_dtm + trans_time
+                        var date = "";
+                        var time = "00:00:00";
+                        if (rec.TryGetProperty("trans_dtm", out var dtEl) && dtEl.ValueKind == JsonValueKind.String) date = dtEl.GetString() ?? "";
+                        if (rec.TryGetProperty("trans_time", out var tmEl) && tmEl.ValueKind == JsonValueKind.String) time = tmEl.GetString() ?? "00:00:00";
+                        ts = date.Length >= 10 ? $"{date[..10]} {time}" : "";
+
+                        if (cfgId == 0 || ts.Length == 0) continue;
+
+                        await AQtable.UpsertOperatorRecordRoutedAsync(cfgId, plantId, transType, ts, val, valTxt, stationId, dbPath, OperatorRouting.DashboardIds, ct).ConfigureAwait(false);
+                        saved++;
+                    }
+
+                    await WriteJsonAsync(hc, 200, new { ok = true, saved, station_id = stationId });
+                }
+                catch (Exception ex)
+                {
+                    _ctx.Log.Error(ex, "[API operator/record] error");
+                    await WriteJsonAsync(hc, 500, new { ok = false, error = ex.Message });
+                }
+                return;
+            }
+
+            // GET /api/operator/data?configIDs=1,2,3[&date=yyyy-MM-dd] — return records for given configIDs
+            if (req.HttpMethod == "GET" && path == "/api/operator/data")
+            {
+                var qs = req.QueryString;
+                var configIdsParam = qs["configIDs"] ?? qs["configids"] ?? "";
+                var configIds = configIdsParam
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(s => int.TryParse(s, out var id) ? id : 0)
+                    .Where(id => id > 0)
+                    .ToList();
+                var dateParam = qs["date"]?.Trim();
+
+                if (configIds.Count == 0)
+                {
+                    await WriteJsonAsync(hc, 200, Array.Empty<object>());
+                    return;
+                }
+
+                try
+                {
+                    var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+                    var rows = await AQtable.ReadOperatorDataAsync(dbPath, configIds, dateParam, ct).ConfigureAwait(false);
+                    var result = rows.Select(r => new
+                    {
+                        configID   = r.ConfigId,
+                        ts         = r.Ts,
+                        value      = r.Value,
+                        value_text = r.ValueText,
+                    }).ToArray();
+                    await WriteJsonAsync(hc, 200, result);
+                }
+                catch (Exception ex)
+                {
+                    _ctx.Log.Error(ex, "[API operator/data] error");
+                    await WriteJsonAsync(hc, 500, new { ok = false, error = ex.Message });
+                }
+                return;
+            }
+
+            // GET /api/stage — return current stage for LabVenture/BellBeast polling
+            if (req.HttpMethod == "GET" && path == "/api/stage")
+            {
+                await WriteJsonAsync(hc, 200, new
+                {
+                    stage = Uroboros.StageManager.Current,
+                    serverTsUtc = _ctx.Clock.UtcNow
+                });
                 return;
             }
 
@@ -2676,6 +3378,30 @@ internal static class HttpPortDiagnostics
 }
 #endregion
 
+// ==============================
+// Dashboard configID set — used to route stage-0 writes to the correct table
+// ==============================
+public static class OperatorRouting
+{
+    // These are the configIDs managed by AquadatQueryTask (AQ_readings_narrow_v2)
+    // Any other configID goes to AQ_readings_operator_v1
+    public static readonly HashSet<int> DashboardIds = new()
+    {
+        761,777,793,7984,816,829,842,857,
+        10,15,20,25,29,46,52,58,63,69,
+        476,486,496,506,516,526,536,546,556,566,576,586,596,606,618,628,638,648,658,668,678,
+        81,83,85,89,92,93,135,154,155,157,158,160,
+        171,173,175,177,179,181,182,183,184,185,
+        127,128,190,191,192,194,196,198,
+        4327,4328,6972,6973,
+        8409,8411,8413,8416,8418,8419,8420,8421,8422,
+        887,888,889,890,891,
+        996,999,1002,1004,1008,1011,1014,1016,1017,1020,1023,1026,1028,1029,
+        1032,1035,1038,1040,1041,1044,1046,1055,1064,1067,
+        1,2,39,40
+    };
+}
+
 #region MAIN_PROGRAM
 // ==============================
 // Program
@@ -2685,6 +3411,13 @@ public static class Program
 {
     public static async Task Main()
     {
+        // Init stage from disk (persist across restarts)
+        Uroboros.StageManager.Init(AppContext.BaseDirectory);
+
+        // Migrate existing DB to add synced column if needed
+        var _dbPath = Path.Combine(AppContext.BaseDirectory, "data.db");
+        AQtable.MigrateAddSyncedColumn(_dbPath);
+
         var ctx = new EngineContext
         {
             Log = new ConsoleLogger(),
@@ -2712,15 +3445,20 @@ public static class Program
         reg.Register("rcv38.refresh", () => new Rcv38RefreshTask());
         reg.Register("ptc.query.once", () => new PtcQueryOnceTask());
         reg.Register("onlinelab.query", () => new OnlineLabV2Task());
+        reg.Register("Aquadat.ping", () => new AquadatPingTask());
         reg.Register("Aquadat.refresh", () => new AquadatQueryTask());
         reg.Register("AquadatFWS.refresh", () => new AquadatFwsQueryTask());
+        reg.Register("Operator.refresh", () => new OperatorQueryTask());
         reg.Register("DB_upload.refresh", () => new DbUploadTask());
         reg.Register("DB_download.refresh", () => new DbDownloadTask(gate, sched!));
         reg.Register("MDB_upload.refresh", () => new MdbUploadTask());
         reg.Register("MDB_download.refresh", () => new MdbDownloadTask());
         reg.Register("LAB.import.daily", () => new LabImportTask());
+        reg.Register("metric.history.sample", () => new MetricHistorySampleTask());
+        reg.Register("Alarm.warmup", () => new AlarmWarmupTask());
+        reg.Register("alarm.eval", () => new AlarmEvalTask());
+        reg.Register("eventclass.sync", () => new EventClassSyncTask());
         reg.Register(WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer));
-        reg.Register("openclaw.trigger", () => new OpenClawTriggerTask());
 
         // NEW: config store/service
         var adminDb = Path.Combine(AppContext.BaseDirectory, "engine_admin.db");
@@ -2740,15 +3478,20 @@ public static class Program
             ("branch.refresh", () => new BranchDataRefreshTask(), 5000),
             ("rcv38.refresh", () => new Rcv38RefreshTask(), 5000),
             ("onlinelab.query", () => new OnlineLabV2Task(), 5000),
+            ("Aquadat.ping", () => new AquadatPingTask(), 60000),           // ping ทุก 60s
             ("Aquadat.refresh", () => new AquadatQueryTask(), 30000),      // default ปลอดภัยขึ้น
             ("AquadatFWS.refresh", () => new AquadatFwsQueryTask(), 30000),// 5 นาที
+            ("Operator.refresh", () => new OperatorQueryTask(), 1_800_000), // 30 นาที
             ("DB_upload.refresh", () => new DbUploadTask(), 30000),
             ("MDB_upload.refresh", () => new MdbUploadTask(), 30000),
             ("DB_download.refresh", (Func<IEngineTask>)(() => new DbDownloadTask(gate, sched!)), 30000),
             ("MDB_download.refresh", () => new MdbDownloadTask(), 30000),
             ("LAB.import.daily", () => new LabImportTask(), 30000), // 24 ชม.
-            (WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer), WayfarerConstants.DefaultIntervalMs),
-            ("openclaw.trigger", () => new OpenClawTriggerTask(), 300_000) // ทุก 5 นาที
+            ("metric.history.sample", () => new MetricHistorySampleTask(), 30000), // snapshot metrics_current -> history.db ทุก 30s
+            ("Alarm.warmup", () => new AlarmWarmupTask(), 30000),   // FSNL -> SYNC (alarm_mode)
+            ("alarm.eval", () => new AlarmEvalTask(), 30000),       // eval rules + publish level-based state
+            ("eventclass.sync", () => new EventClassSyncTask(), 120000), // pull Event Class จาก LabVenture
+            (WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer), WayfarerConstants.DefaultIntervalMs)
         };
 
         using var stopCts = new CancellationTokenSource();
@@ -2778,11 +3521,42 @@ public static class Program
         if (string.IsNullOrWhiteSpace(httpPrefix))
             httpPrefix = "http://+:8888/";
 
-        var http = new WebListener(ctx, sched, gate, reg, _aq, cfgSvc, health, nextRun, wayfarer, httpPrefix);
+        // Sequential "start all loops" (MHxView / AdminPage / boot autostart)
+        var sequencer = new StartupSequencer(
+            ctx.Log, sched, gate,
+            catalog.Select(x => (x.Name, x.Factory)).ToList(),
+            isEnabled: name => cfgSvc.Snapshot().IsEnabled(name),
+            timeoutOverrideMs: name => cfgSvc.Snapshot().GetTimeoutOverrideMs(name),
+            appStop: stopCts.Token);
+
+        var http = new WebListener(ctx, sched, gate, reg, _aq, cfgSvc, health, nextRun, wayfarer, httpPrefix)
+        {
+            Sequencer = sequencer
+        };
         var httpTask = http.RunAsync(stopCts.Token);
 
         // Trigger loop (Keep phase + hot config)
         var triggerTask = TriggerLoop.RunAsync(ctx, sched, gate, cfgSvc, nextRun, catalog, stopCts.Token);
+
+        // Boot autostart: START_FULLSCALE_LOCALHOST.ps1 sets UROBOROS_AUTOSTART_SEQUENCE=1
+        if (IsTruthy(Environment.GetEnvironmentVariable("UROBOROS_AUTOSTART_SEQUENCE")))
+        {
+            var delayMs = int.TryParse(Environment.GetEnvironmentVariable("UROBOROS_AUTOSTART_DELAY_MS"), out var d) && d >= 0 ? d : 15000;
+            ctx.Log.Info($"[MAIN] Autostart sequence in {delayMs} ms");
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(delayMs, stopCts.Token).ConfigureAwait(false);
+                    sequencer.Start("boot");
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { ctx.Log.Error(ex, "[MAIN] Autostart sequence failed"); }
+            });
+        }
+
+        static bool IsTruthy(string? v) =>
+            v is not null && (v.Trim() == "1" || v.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || v.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase));
 
         ctx.Log.Info("[MAIN] Started. Ctrl+C to stop.");
 

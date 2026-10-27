@@ -58,10 +58,47 @@ public static class TriggerLoop
                     lastForceSeen[it.Name] = 0;
             }
 
+            var lastResumeEpoch = gate.ResumeEpoch;
+
             while (!ct.IsCancellationRequested)
             {
                 var now = DateTimeOffset.UtcNow;
                 var snap = cfgSvc.Snapshot();
+
+                // ✅ Resume epoch changed -> re-seed every job's phase from "now"
+                //    kick=true  (admin resume): enabled jobs due immediately, staggered 250ms, Aquadat.ping first
+                //    kick=false (after sequential start): jobs just ran -> next = now + interval
+                var epoch = gate.ResumeEpoch;
+                if (epoch != lastResumeEpoch)
+                {
+                    lastResumeEpoch = epoch;
+                    var kick = gate.LastResumeKick;
+                    var slot = 0;
+
+                    var order = Enumerable.Range(0, jobs.Count)
+                        .OrderBy(i => jobs[i].Name.Equals(StartupSequencer.FirstTaskName, StringComparison.OrdinalIgnoreCase) ? -1 : i)
+                        .ToList();
+
+                    foreach (var i in order)
+                    {
+                        var j = jobs[i];
+                        DateTimeOffset next;
+                        if (kick && snap.IsEnabled(j.Name))
+                        {
+                            next = now + TimeSpan.FromMilliseconds(250 * slot++);
+                        }
+                        else
+                        {
+                            var defMs0 = ClampMs(defaultMsByName[j.Name], MinIntervalMs);
+                            next = now + TimeSpan.FromMilliseconds(ClampMs(snap.GetIntervalMsOrDefault(j.Name, defMs0), MinIntervalMs));
+                        }
+
+                        jobs[i] = j with { NextRunUtc = next };
+                        nextRun.SetNext(j.Name, next);
+                    }
+
+                    try { ctx.Log.Info($"[TRIG] resume epoch={epoch} kick={kick} -> re-seeded {jobs.Count} job(s)"); } catch { }
+                }
 
                 for (int i = 0; i < jobs.Count; i++)
                 {

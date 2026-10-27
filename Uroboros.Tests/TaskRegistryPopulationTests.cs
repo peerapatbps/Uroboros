@@ -27,7 +27,12 @@ public sealed class TaskRegistryPopulationTests
         reg.Register("Aquadat.refresh",      () => new AquadatQueryTask());
         reg.Register("AquadatFWS.refresh",   () => new AquadatFwsQueryTask());
         reg.Register("DB_upload.refresh",    () => new DbUploadTask());
-        reg.Register("DB_download.refresh",  () => new DbDownloadTask());
+        // DbDownloadTask requires StageGate + Scheduler at runtime;
+        // use stubs here so the registry test stays self-contained.
+        var stubGate  = new StageGate();
+        var stubCtx   = new EngineContext { Log = new ConsoleLogger(), Db = new NullDbService(), Clock = new SystemClock() };
+        var stubSched = new Scheduler(stubCtx, maxConcurrency: 1, gate: stubGate);
+        reg.Register("DB_download.refresh",  () => new DbDownloadTask(stubGate, stubSched));
         reg.Register("MDB_upload.refresh",   () => new MdbUploadTask());
         reg.Register("MDB_download.refresh", () => new MdbDownloadTask());
         reg.Register("LAB.import.daily",     () => new LabImportTask());

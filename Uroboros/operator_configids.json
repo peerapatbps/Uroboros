@@ -1,0 +1,5832 @@
+[
+  {
+    "configID": 1,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 1,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 2,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 2,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 3,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 4,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 5,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 7,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 9,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 10,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 11,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 12,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 13,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 14,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 15,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 16,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 17,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 18,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 19,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 20,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 21,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 22,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 23,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 24,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 25,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 26,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 27,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 28,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 29,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 30,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 31,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 32,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 33,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 34,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 35,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 36,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 37,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 38,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 39,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 39,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 40,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 40,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 41,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 42,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 43,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 44,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 45,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 46,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 47,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 48,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 49,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 50,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 51,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 52,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 53,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 54,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 55,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 56,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 57,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 58,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 59,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 60,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 61,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 62,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 63,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 64,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 65,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 66,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 67,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 68,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 69,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 70,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 71,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 72,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 73,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 74,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 75,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 76,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 77,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 78,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 79,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 80,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 81,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 82,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 83,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 84,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 85,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 86,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 87,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 88,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 89,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 90,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 91,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 92,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 93,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 94,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 95,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 96,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 97,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 98,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 99,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 100,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 101,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 102,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 103,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 104,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 105,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 106,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 107,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 108,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 109,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 110,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 111,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 112,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 113,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 114,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 115,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 116,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 117,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 118,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 119,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 120,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 121,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 122,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 123,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 124,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 125,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 126,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 127,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 128,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 129,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 130,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 131,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 132,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 133,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 134,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 135,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 136,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 137,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 138,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 139,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 140,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 141,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 142,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 143,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 144,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 145,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 146,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 147,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 148,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 149,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 150,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 151,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 152,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 153,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 154,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 155,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 156,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 157,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 158,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 159,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 160,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 161,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 162,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 163,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 164,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 165,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 166,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 167,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 168,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 169,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 170,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 171,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 172,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 173,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 174,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 175,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 176,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 177,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 178,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 179,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 180,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 181,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 182,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 183,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 184,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 185,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 186,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 187,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 188,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 189,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 190,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 191,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 192,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 193,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 194,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 195,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 196,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 197,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 198,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 199,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 200,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 201,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 202,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 203,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 204,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 205,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 206,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 207,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 208,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 209,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 210,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 211,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 212,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 213,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 214,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 215,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 216,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 217,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 218,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 219,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 220,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 221,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 222,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 223,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 224,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 225,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 226,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 227,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 228,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 229,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 230,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 231,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 232,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 233,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 234,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 235,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 236,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 237,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 238,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 239,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 240,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 241,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 242,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 243,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 244,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 245,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 246,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 247,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 248,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 249,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 250,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 251,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 252,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 253,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 254,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 255,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 256,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 257,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 258,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 259,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 260,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 261,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 262,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 263,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 264,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 265,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 266,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 267,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 268,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 269,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 270,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 271,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 272,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 273,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 274,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 275,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 276,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 277,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 278,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 279,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 280,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 281,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 282,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 283,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 284,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 285,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 286,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 287,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 288,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 289,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 290,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 291,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 292,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 293,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 294,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 295,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 296,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 297,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 298,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 299,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 300,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 301,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 302,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 303,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 304,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 305,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 306,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 307,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 308,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 309,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 310,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 311,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 312,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 313,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 314,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 315,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 316,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 317,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 318,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 319,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 320,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 321,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 322,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 323,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 324,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 325,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 326,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 327,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 328,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 329,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 330,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 331,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 332,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 333,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 334,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 335,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 336,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 337,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 338,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 339,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 340,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 341,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 342,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 343,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 344,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 345,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 346,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 347,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 348,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 349,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 350,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 351,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 352,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 353,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 354,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 355,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 356,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 357,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 358,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 359,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 360,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 361,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 362,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 363,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 364,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 365,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 366,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 367,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 368,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 369,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 370,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 371,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 372,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 373,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 374,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 375,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 376,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 377,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 378,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 379,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 380,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 381,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 382,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 383,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 384,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 385,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 386,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 387,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 388,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 389,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 390,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 391,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 392,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 393,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 394,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 395,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 396,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 397,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 398,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 399,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 400,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 401,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 402,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 403,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 404,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 405,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 406,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 407,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 408,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 409,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 410,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 411,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 412,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 413,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 414,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 415,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 416,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 417,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 418,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 419,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 420,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 421,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 422,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 423,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 424,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 425,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 426,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 427,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 428,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 429,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 430,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 431,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 432,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 433,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 434,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 435,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 436,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 437,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 438,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 439,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 440,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 441,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 442,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 443,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 444,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 445,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 446,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 447,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 448,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 449,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 450,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 451,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 452,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 453,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 454,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 455,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 456,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 457,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 458,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 459,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 460,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 461,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 462,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 463,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 464,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 465,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 466,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 467,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 468,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 469,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 470,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 471,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 472,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 473,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 474,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 475,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 476,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 477,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 478,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 479,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 480,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 481,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 482,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 483,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 484,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 485,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 486,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 487,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 488,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 489,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 490,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 491,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 492,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 493,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 494,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 495,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 496,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 497,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 498,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 499,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 500,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 501,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 502,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 503,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 504,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 505,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 506,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 507,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 508,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 509,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 510,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 511,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 512,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 513,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 514,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 515,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 516,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 517,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 518,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 519,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 520,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 521,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 522,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 523,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 524,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 525,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 526,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 527,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 528,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 529,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 530,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 531,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 532,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 533,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 534,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 535,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 536,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 537,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 538,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 539,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 540,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 541,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 542,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 543,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 544,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 545,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 546,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 547,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 548,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 549,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 550,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 551,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 552,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 553,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 554,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 555,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 556,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 557,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 558,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 559,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 560,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 561,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 562,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 563,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 564,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 565,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 566,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 567,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 568,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 569,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 570,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 571,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 572,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 573,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 574,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 575,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 576,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 577,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 578,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 579,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 580,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 581,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 582,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 583,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 584,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 585,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 586,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 587,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 588,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 589,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 590,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 591,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 592,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 593,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 594,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 595,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 596,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 597,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 598,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 599,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 600,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 601,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 602,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 603,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 604,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 605,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 606,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 607,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 608,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 609,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 610,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 611,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 612,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 613,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 614,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 615,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 616,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 617,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 618,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 619,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 620,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 621,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 622,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 623,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 624,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 625,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 626,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 627,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 628,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 629,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 630,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 631,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 632,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 633,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 634,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 635,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 636,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 637,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 638,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 639,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 640,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 641,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 642,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 643,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 644,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 645,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 646,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 647,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 648,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 649,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 650,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 651,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 652,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 653,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 654,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 655,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 656,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 657,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 658,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 659,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 660,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 661,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 662,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 663,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 664,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 665,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 666,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 667,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 668,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 669,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 670,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 671,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 672,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 673,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 674,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 675,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 676,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 677,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 678,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 679,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 680,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 681,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 682,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 683,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 684,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 685,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 686,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 687,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 688,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 689,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 690,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 691,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 692,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 693,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 694,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 695,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 696,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 697,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 698,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 699,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 700,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 701,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 702,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 703,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 704,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 705,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 706,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 707,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 708,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 709,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 710,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 711,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 712,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 713,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 714,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 715,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 716,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 717,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 718,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 719,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 720,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 721,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 722,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 723,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 724,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 725,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 726,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 727,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 728,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 729,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 730,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 731,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 732,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 733,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 734,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 735,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 736,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 737,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 738,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 739,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 740,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 741,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 742,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 743,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 744,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 745,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 746,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 747,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 748,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 749,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 750,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 751,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 752,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 753,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 754,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 755,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 756,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 757,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 758,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 759,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 760,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 761,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 762,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 763,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 764,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 765,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 766,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 767,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 768,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 769,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 770,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 771,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 772,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 773,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 774,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 775,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 776,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 777,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 778,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 779,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 780,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 781,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 782,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 783,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 784,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 785,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 786,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 787,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 788,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 789,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 790,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 791,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 792,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 793,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 794,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 795,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 796,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 797,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 798,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 799,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 800,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 801,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 802,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 803,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 804,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 805,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 806,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 807,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 808,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 809,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 810,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 811,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 812,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 813,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 814,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 815,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 816,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 817,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 818,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 819,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 820,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 821,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 822,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 823,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 824,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 825,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 826,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 827,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 828,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 829,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 830,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 831,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 832,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 833,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 834,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 835,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 836,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 837,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 838,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 839,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 840,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 841,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 842,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 843,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 844,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 845,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 846,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 847,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 848,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 849,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 850,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 851,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 852,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 853,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 854,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 855,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 856,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 857,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 858,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 859,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 860,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 861,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 862,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 863,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 864,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 865,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 866,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 867,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 868,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 869,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 870,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 871,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 872,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 873,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 874,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 875,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 876,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 877,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 878,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 879,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 880,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 881,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 882,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 883,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 884,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 885,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 886,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 4325,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4326,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4327,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4328,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4329,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4330,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4331,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4332,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4333,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4334,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4335,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4336,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4337,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4338,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4339,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 4340,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6001,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6002,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6003,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6004,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6369,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6370,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6371,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6372,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6373,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6374,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6375,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6376,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6377,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6378,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6379,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6380,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6381,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6382,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6383,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6384,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6385,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6386,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6387,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6388,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6389,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6390,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6391,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6392,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6393,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6394,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6395,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6396,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6397,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6398,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6399,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6400,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6401,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6402,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6403,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6404,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6405,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6406,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6407,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6408,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6409,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6410,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6411,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6412,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6413,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6414,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6415,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6416,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6417,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6418,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6419,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6420,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6421,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6422,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6423,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6424,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6425,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6426,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6427,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6428,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6429,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6430,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6431,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6432,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6433,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6434,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6435,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6436,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6437,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6438,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6439,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6440,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6441,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6442,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6443,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6444,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6445,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6446,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6447,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6448,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6449,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6450,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6451,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6452,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6453,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6454,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6455,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6456,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6457,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6458,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6459,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6460,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6461,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6462,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6463,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 6534,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6535,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6692,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6693,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6694,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6695,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6696,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6697,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6698,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6699,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6700,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6701,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6702,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6703,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6704,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6705,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6706,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6707,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6708,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6709,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6710,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6711,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6712,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6713,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6714,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6715,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6716,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6717,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6718,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6719,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 6775,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6776,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6778,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6779,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6780,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6781,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6782,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6783,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6784,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6785,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 6926,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6927,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6928,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6929,
+    "plant": "MS",
+    "station": "CWS"
+  },
+  {
+    "configID": 6972,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6973,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6974,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 6975,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 7944,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7945,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7946,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7947,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7948,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7949,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7950,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7951,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7952,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7953,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7954,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7955,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7956,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7957,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7958,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7959,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7960,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7961,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7962,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7963,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7964,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7965,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7966,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7967,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7968,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7969,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7970,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7971,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 7984,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7985,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7986,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7987,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7988,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7989,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7990,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7991,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7992,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7993,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7994,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7995,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7996,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7997,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7998,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 7999,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 8000,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 8001,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 8003,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 8036,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8037,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8245,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8246,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8384,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8385,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8386,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8387,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8388,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 8389,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 8390,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 8391,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8392,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8393,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8394,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8395,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8396,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8397,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8398,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8399,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8400,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8401,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8402,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8403,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8404,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8405,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8406,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8407,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8408,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8409,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8410,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8411,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8412,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8413,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8414,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8415,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8416,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8417,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8418,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8419,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8420,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8421,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8422,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8423,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8424,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8469,
+    "plant": "MS",
+    "station": "DPS"
+  },
+  {
+    "configID": 8543,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8544,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8545,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8546,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8547,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8548,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8549,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8550,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8701,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8702,
+    "plant": "MS",
+    "station": "CHEM"
+  },
+  {
+    "configID": 8776,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8777,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8778,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 8779,
+    "plant": "MS",
+    "station": "RWS"
+  },
+  {
+    "configID": 9273,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 9274,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 9275,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 9276,
+    "plant": "MS",
+    "station": "FWS"
+  },
+  {
+    "configID": 9277,
+    "plant": "MS",
+    "station": "TPS"
+  },
+  {
+    "configID": 9278,
+    "plant": "MS",
+    "station": "TPS"
+  }
+]

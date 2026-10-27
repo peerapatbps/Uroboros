@@ -39,13 +39,13 @@ public static class OnlineLabHandlers
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["TW1"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin" },
+            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin", "NTU", "NTU_ParaMax", "NTU_ParaMin" },
             ["TW2"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin" },
+            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin", "NTU", "NTU_ParaMax", "NTU_ParaMin" },
             ["TW3"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin" },
+            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin", "NTU", "NTU_ParaMax", "NTU_ParaMin" },
             ["TW4"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin" },
+            { "Post_Chlor", "Post_Chlor_ParaMax", "Post_Chlor_ParaMin", "NTU", "NTU_ParaMax", "NTU_ParaMin" },
 
             ["RW2"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {

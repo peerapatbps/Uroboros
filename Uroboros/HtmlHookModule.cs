@@ -806,122 +806,6 @@ ON CONFLICT(source, key) DO UPDATE SET
         }
     }
 
-
-    public static class RcvSeriesRefresher
-    {
-        private static readonly Regex _dataRegex = new Regex(
-            @"x:'(?<x>[^']+)'\s*,\s*y:'(?<y>-?\d+(?:\.\d+)?|null)'",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        public static async Task<int> RefreshRcvSeriesAsync(
-            string url,
-            string dbPath,
-            string source,
-            string key,
-            string? unit = null,
-            CancellationToken ct = default)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return 0;
-            if (string.IsNullOrWhiteSpace(source)) return 0;
-            if (string.IsNullOrWhiteSpace(key)) return 0;
-
-            // -------------------------------
-            // 1) DELETE old series (source/key)
-            // -------------------------------
-            using (var connDel = new SqliteConnection($"Data Source={dbPath};"))
-            {
-                connDel.Open();
-                using var cmdDel = connDel.CreateCommand();
-                cmdDel.CommandText = "DELETE FROM OneValueSeries WHERE source=@s AND key=@k;";
-                cmdDel.Parameters.AddWithValue("@s", source);
-                cmdDel.Parameters.AddWithValue("@k", key);
-                cmdDel.ExecuteNonQuery();
-            }
-
-            // -------------------------------
-            // 2) GET raw text
-            // -------------------------------
-            string raw;
-            using (var hc = new HttpClient())
-            {
-                raw = await hc.GetStringAsync(url, ct).ConfigureAwait(false);
-            }
-
-            if (string.IsNullOrWhiteSpace(raw))
-                return 0;
-
-            // -------------------------------
-            // 3) INSERT series
-            // -------------------------------
-            int affected = 0;
-
-            using (var conn = new SqliteConnection($"Data Source={dbPath};"))
-            {
-                conn.Open();
-                using var tx = conn.BeginTransaction();
-
-                const string sql = @"
-    INSERT OR REPLACE INTO OneValueSeries
-    (source, key, ts, value, unit, updated_at)
-    VALUES (@source, @key, @ts, @value, @unit, @updated);";
-
-                using var cmd = new SqliteCommand(sql, conn, tx);
-
-                var pSource = cmd.Parameters.Add("@source", SqliteType.Text);
-                var pKey = cmd.Parameters.Add("@key", SqliteType.Text);
-                var pTs = cmd.Parameters.Add("@ts", SqliteType.Text);
-                var pVal = cmd.Parameters.Add("@value", SqliteType.Real);
-                var pUnit = cmd.Parameters.Add("@unit", SqliteType.Text);
-                var pUpd = cmd.Parameters.Add("@updated", SqliteType.Text);
-
-                pSource.Value = source;
-                pKey.Value = key;
-                pUnit.Value = string.IsNullOrWhiteSpace(unit) ? DBNull.Value : unit;
-
-                foreach (Match m in _dataRegex.Matches(raw))
-                {
-                    var yStr = m.Groups["y"].Value;
-                    if (string.Equals(yStr, "null", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    if (!double.TryParse(yStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var yVal))
-                        continue;
-
-                    var tsRaw = m.Groups["x"].Value;
-                    var tsIso = NormalizeTsToThai(tsRaw);
-
-                    pTs.Value = tsIso;
-                    pVal.Value = yVal;
-                    pUpd.Value = tsIso;
-
-                    affected += cmd.ExecuteNonQuery();
-                }
-
-                tx.Commit();
-            }
-
-            return affected;
-        }
-
-        // -------------------------------
-        // TH time normalize (มาตรฐานคุณ)
-        // -------------------------------
-        private static string NormalizeTsToThai(string ts)
-        {
-            if (DateTime.TryParse(ts, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeLocal, out var dt))
-            {
-                var dto = new DateTimeOffset(dt);
-                var th = dto.ToOffset(TimeSpan.FromHours(7));
-                return th.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            }
-
-            // fallback: now TH
-            var nowTh = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
-            return nowTh.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-        }
-    }
-
     public static class SingleValueDb
         {
             private static readonly object _initLock = new();
@@ -1067,17 +951,7 @@ ON CONFLICT(source, key) DO UPDATE SET
 
                 EnsureInit(dbPath);
 
-                // 1) ลบของเก่าเฉพาะ source/key
-                using (var connDel = NewConn())
-                {
-                    using var cmdDel = connDel.CreateCommand();
-                    cmdDel.CommandText = "DELETE FROM OneValueSeries WHERE source = $s AND key = $k;";
-                    cmdDel.Parameters.AddWithValue("$s", source);
-                    cmdDel.Parameters.AddWithValue("$k", key);
-                    await cmdDel.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-                }
-
-                // 2) ดึง raw
+                // 1) ดึง raw
                 string raw;
                 using (var hc = new System.Net.Http.HttpClient())
                 {
@@ -1085,18 +959,32 @@ ON CONFLICT(source, key) DO UPDATE SET
                 }
                 if (string.IsNullOrWhiteSpace(raw)) return 0;
 
-                // 3) Regex x:'..', y:'..'
-                var dataRegex = new Regex(
-                    "x:'(?<x>[^']+)'[\\s]*,[\\s]*y:'(?<y>-?\\d+(?:\\.\\d+)?|null)'",
-                    RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                // 2) Parse: รูปแบบใหม่ (const INITIAL_DATASETS = [...JSON...]) ก่อน, fallback รูปแบบเก่า x:'..', y:'..'
+                var points = ParseRcvInitialDatasets(raw);
+                if (points.Count == 0)
+                    points = ParseRcvLegacyPoints(raw);
 
-                // 4) Ingest -> DB
+                // parse ไม่ได้ -> ไม่ลบของเก่า, ให้ caller รู้ว่า fail
+                if (points.Count == 0)
+                    throw new InvalidOperationException($"RCV series parse returned 0 points (source={source}, key={key}, len={raw.Length})");
+
+                // 3) Ingest -> DB (ลบของเก่า + insert ใน transaction เดียว)
                 var affected = 0;
                 var updatedAt = TimeUtil.ToThaiIso(); // เวลาไทยของรอบนี้
 
                 using var conn = NewConn();
 
                 using var tx = conn.BeginTransaction();
+
+                using (var cmdDel = conn.CreateCommand())
+                {
+                    cmdDel.Transaction = tx;
+                    cmdDel.CommandText = "DELETE FROM OneValueSeries WHERE source = $s AND key = $k;";
+                    cmdDel.Parameters.AddWithValue("$s", source);
+                    cmdDel.Parameters.AddWithValue("$k", key);
+                    await cmdDel.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+
                 using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
 
@@ -1118,18 +1006,9 @@ VALUES ($source, $key, $ts, $value, $unit, $updatedAt);
                 pUnit.Value = string.IsNullOrWhiteSpace(unit) ? DBNull.Value : unit;
                 pUpd.Value = updatedAt;
 
-                foreach (Match m in dataRegex.Matches(raw))
+                foreach (var (timeStr, yVal) in points)
                 {
                     ct.ThrowIfCancellationRequested();
-
-                    var timeStr = m.Groups["x"].Value;
-                    var yStr = m.Groups["y"].Value;
-
-                    if (string.Equals(yStr, "null", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    if (!double.TryParse(yStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var yVal))
-                        continue;
 
                     // normalize ts (ถ้า parse ได้)
                     var tsOut = timeStr;
@@ -1144,6 +1023,101 @@ VALUES ($source, $key, $ts, $value, $unit, $updatedAt);
 
                 tx.Commit();
                 return affected;
+            }
+
+            private static readonly Regex _rcvLegacyPointRegex = new Regex(
+                "x:'(?<x>[^']+)'[\\s]*,[\\s]*y:'(?<y>-?\\d+(?:\\.\\d+)?|null)'",
+                RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+            private static readonly Regex _rcvInitialDatasetsRegex = new Regex(
+                @"INITIAL_DATASETS\s*=\s*\[",
+                RegexOptions.Compiled);
+
+            /// <summary>
+            /// รูปแบบใหม่ของ rcv_set.php:
+            /// const INITIAL_DATASETS = [{"label":"2026-10-03","data":[{"x":"2022-01-01 00:00:59","y":0,"_real_x":"2026-10-03 00:00:59"},...]},...]
+            /// ใช้ _real_x (วันเวลาจริง) ถ้ามี, ไม่งั้นใช้ x
+            /// </summary>
+            internal static List<(string ts, double val)> ParseRcvInitialDatasets(string raw)
+            {
+                var points = new List<(string ts, double val)>();
+
+                var m = _rcvInitialDatasetsRegex.Match(raw);
+                if (!m.Success) return points;
+
+                // หา ] ปิดของ array โดยนับ depth และข้ามเนื้อหาใน string
+                int start = m.Index + m.Length - 1; // ตำแหน่ง '['
+                int depth = 0, end = -1;
+                bool inStr = false;
+                for (int i = start; i < raw.Length; i++)
+                {
+                    var c = raw[i];
+                    if (inStr)
+                    {
+                        if (c == '\\') i++;
+                        else if (c == '"') inStr = false;
+                        continue;
+                    }
+                    if (c == '"') inStr = true;
+                    else if (c == '[') depth++;
+                    else if (c == ']' && --depth == 0) { end = i; break; }
+                }
+                if (end < 0) return points;
+
+                System.Text.Json.JsonDocument doc;
+                try { doc = System.Text.Json.JsonDocument.Parse(raw.Substring(start, end - start + 1)); }
+                catch (System.Text.Json.JsonException) { return points; }
+
+                using (doc)
+                {
+                    if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) return points;
+
+                    foreach (var ds in doc.RootElement.EnumerateArray())
+                    {
+                        if (ds.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                        if (!ds.TryGetProperty("data", out var data) || data.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+
+                        foreach (var pt in data.EnumerateArray())
+                        {
+                            if (pt.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+
+                            string? ts = null;
+                            if (pt.TryGetProperty("_real_x", out var rx) && rx.ValueKind == System.Text.Json.JsonValueKind.String)
+                                ts = rx.GetString();
+                            if (string.IsNullOrWhiteSpace(ts) && pt.TryGetProperty("x", out var x) && x.ValueKind == System.Text.Json.JsonValueKind.String)
+                                ts = x.GetString();
+                            if (string.IsNullOrWhiteSpace(ts)) continue;
+
+                            if (!pt.TryGetProperty("y", out var y)) continue;
+                            double yVal;
+                            if (y.ValueKind == System.Text.Json.JsonValueKind.Number)
+                                yVal = y.GetDouble();
+                            else if (y.ValueKind == System.Text.Json.JsonValueKind.String
+                                     && double.TryParse(y.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+                                yVal = parsed;
+                            else
+                                continue;
+
+                            points.Add((ts!, yVal));
+                        }
+                    }
+                }
+
+                return points;
+            }
+
+            /// <summary>รูปแบบเก่า: x:'..', y:'..'</summary>
+            internal static List<(string ts, double val)> ParseRcvLegacyPoints(string raw)
+            {
+                var points = new List<(string ts, double val)>();
+                foreach (Match m in _rcvLegacyPointRegex.Matches(raw))
+                {
+                    var yStr = m.Groups["y"].Value;
+                    if (string.Equals(yStr, "null", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!double.TryParse(yStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var yVal)) continue;
+                    points.Add((m.Groups["x"].Value, yVal));
+                }
+                return points;
             }
 
             // =====================================================================

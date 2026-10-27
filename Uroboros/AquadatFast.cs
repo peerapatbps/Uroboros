@@ -402,6 +402,8 @@ namespace Uroboros
                             // ✅ ล้างตารางก่อนเขียนทุกครั้ง
                             if (string.IsNullOrEmpty(prefix))
                                 await AQtable.ClearAllNarrowV2Async(dbp, ct).ConfigureAwait(false);
+                            else if (prefix == "OPERATOR")
+                                await AQtable.ClearAllOperatorV1Async(dbp, ct).ConfigureAwait(false);
                             else
                                 await AQtable.ClearAllFwsV2Async(dbp, ct).ConfigureAwait(false);
 
@@ -1162,6 +1164,9 @@ namespace Uroboros
                 if (string.IsNullOrEmpty(prefix))
                     return await AQtable.UpsertAquaDatAsync(filteredDict, dbPath, removeOddHour).ConfigureAwait(false);
 
+                if (prefix == "OPERATOR")
+                    return await AQtable.UpsertAquaDatAsync_Operator(filteredDict, dbPath, removeOddHour).ConfigureAwait(false);
+
                 return await AQtable.UpsertAquaDatAsync_FWS(filteredDict, dbPath, removeOddHour).ConfigureAwait(false);
             }
 
@@ -1246,6 +1251,7 @@ CREATE TABLE IF NOT EXISTS AQ_readings_narrow_v2(
     value       REAL,                                     -- ค่าตัวเลข (ถ้ามี)
     value_text  TEXT,                                     -- ค่าข้อความ เช่น 'ON', 'STANDBY'
     updated_at  TEXT    NOT NULL DEFAULT (datetime('now', '+7 hours')),
+    synced      INTEGER NOT NULL DEFAULT 1,               -- 0=pending (written in stage 0), 1=synced
     CONSTRAINT uq_time_cfg_plant_type UNIQUE (ts, configID, plant_id, trans_type)
 );";
                         cmd.ExecuteNonQuery();
@@ -1296,8 +1302,75 @@ CREATE INDEX IF NOT EXISTS idx_fws_updated           ON AQ_readings_FWS_v2(updat
                         cmd.ExecuteNonQuery();
                     }
 
+                    // ================================
+                    // 3) TABLE + INDEX: AQ_readings_operator_v1
+                    // ================================
+                    EnsureOperatorTable(conn);
+
                     _initialized = true;
                 }
+            }
+
+            public const string OperatorTable = "AQ_readings_operator_v1";
+
+            /// <summary>
+            /// CREATE IF NOT EXISTS AQ_readings_operator_v1 + indexes. Idempotent and cheap —
+            /// Initialize() runs only once per process, so callers that must not miss the table
+            /// (Operator.refresh every run, after data.db is swapped) call this directly.
+            /// </summary>
+            public static void EnsureOperatorTable(SqliteConnection conn)
+            {
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+CREATE TABLE IF NOT EXISTS AQ_readings_operator_v1(
+    ts          TEXT    NOT NULL,
+    trans_type  TEXT    NOT NULL DEFAULT '',
+    plant_id    INTEGER NOT NULL,
+    configID    INTEGER NOT NULL,
+    station     TEXT    NOT NULL DEFAULT '',
+    header      TEXT    NOT NULL DEFAULT '',
+    value       REAL,
+    value_text  TEXT,
+    updated_at  TEXT    NOT NULL DEFAULT (datetime('now', '+7 hours')),
+    synced      INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT uq_op_time_cfg_plant_type UNIQUE (ts, configID, plant_id, trans_type)
+);";
+                    cmd.ExecuteNonQuery();
+                }
+
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+CREATE INDEX IF NOT EXISTS idx_op_ts     ON AQ_readings_operator_v1(ts);
+CREATE INDEX IF NOT EXISTS idx_op_cfg_ts ON AQ_readings_operator_v1(configID, ts);
+CREATE INDEX IF NOT EXISTS idx_op_synced ON AQ_readings_operator_v1(synced);";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            public static void EnsureOperatorTable(string dbPath)
+            {
+                using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                conn.Open();
+                EnsureOperatorTable(conn);
+            }
+
+            /// <summary>
+            /// Forget the one-time init so the next Initialize() re-runs every CREATE IF NOT EXISTS.
+            /// Call after data.db is replaced on disk (DB_download) — the new file may lack tables.
+            /// </summary>
+            public static void ResetInitialization()
+            {
+                lock (_initLock) _initialized = false;
+            }
+
+            public static async Task<bool> TableExistsAsync(SqliteConnection conn, string table, CancellationToken ct = default)
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$n;";
+                cmd.Parameters.AddWithValue("$n", table);
+                return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is long n && n > 0;
             }
 
             private static void EnsureInit()
@@ -1725,6 +1798,254 @@ PRAGMA wal_autocheckpoint=1000;";
                 return affected;
             }
 
+            public static async Task<int> ClearAllOperatorV1Async(string dbPath = "data.db", CancellationToken ct = default)
+            {
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+
+                await using var tx = conn.BeginTransaction();
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                // Only clear synced=1 rows; keep synced=0 (pending offline records)
+                cmd.CommandText = "DELETE FROM AQ_readings_operator_v1 WHERE synced = 1;";
+
+                var affected = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+                return affected;
+            }
+
+            public static async Task<int> UpsertAquaDatAsync_Operator(
+                ConcurrentDictionary<string, List<object>> dataDictionary,
+                string dbPath = "data.db",
+                bool removeOddHour = false,
+                CancellationToken ct = default)
+            {
+                Initialize(dbPath);
+
+                int total = 0;
+
+                await using var conn = NewConn();
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+
+                await using var tx = conn.BeginTransaction();
+
+                const string sql = @"
+INSERT INTO AQ_readings_operator_v1
+(ts, trans_type, plant_id, configID, station, header, value, value_text, updated_at, synced)
+VALUES ($ts, $type, $plant, $cfg, $station, $hdr, $val, $valtxt, datetime('now', '+7 hours'), 1)
+ON CONFLICT(ts, configID, plant_id, trans_type)
+DO UPDATE SET
+  value      = COALESCE(excluded.value, value),
+  value_text = COALESCE(excluded.value_text, value_text),
+  updated_at = excluded.updated_at
+WHERE synced = 1;";
+
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = sql;
+
+                var pTs = cmd.CreateParameter(); pTs.ParameterName = "$ts"; cmd.Parameters.Add(pTs);
+                var pType = cmd.CreateParameter(); pType.ParameterName = "$type"; cmd.Parameters.Add(pType);
+                var pPlant = cmd.CreateParameter(); pPlant.ParameterName = "$plant"; cmd.Parameters.Add(pPlant);
+                var pCfg = cmd.CreateParameter(); pCfg.ParameterName = "$cfg"; cmd.Parameters.Add(pCfg);
+                var pStation = cmd.CreateParameter(); pStation.ParameterName = "$station"; cmd.Parameters.Add(pStation);
+                var pHdr = cmd.CreateParameter(); pHdr.ParameterName = "$hdr"; cmd.Parameters.Add(pHdr);
+                var pVal = cmd.CreateParameter(); pVal.ParameterName = "$val"; cmd.Parameters.Add(pVal);
+                var pValTxt = cmd.CreateParameter(); pValTxt.ParameterName = "$valtxt"; cmd.Parameters.Add(pValTxt);
+
+                foreach (var kv in dataDictionary)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    var items = kv.Value;
+                    if (items is null) continue;
+
+                    foreach (var anyObj in items)
+                    {
+                        ct.ThrowIfCancellationRequested();
+
+                        var trans_type = GetStr(anyObj, "trans_type");
+                        var cfgId = ToInt(GetStr(anyObj, "configparam_id"));
+                        var plantId = ToInt(GetStr(anyObj, "plant_id"));
+                        var d = GetStr(anyObj, "trans_dtm");
+                        var t = GetStr(anyObj, "trans_time");
+                        var ts = ToIsoTs(d, t);
+                        if (ts.Length == 0) continue;
+
+                        if (removeOddHour)
+                        {
+                            if (DateTime.TryParseExact(ts, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+                            {
+                                if (dt.Minute != 0 || (dt.Hour % 2) != 0) continue;
+                            }
+                        }
+
+                        var rawVal = GetStr(anyObj, "trans_value");
+                        var num = ToDoubleFlexible(rawVal);
+                        var station = GetStr(anyObj, "station");
+                        var header = trans_type;
+
+                        pTs.Value = ts;
+                        pType.Value = trans_type ?? "";
+                        pPlant.Value = plantId;
+                        pCfg.Value = cfgId;
+                        pStation.Value = station;
+                        pHdr.Value = header;
+
+                        if (num.HasValue)
+                        {
+                            pVal.Value = num.Value;
+                            pValTxt.Value = DBNull.Value;
+                        }
+                        else
+                        {
+                            pVal.Value = DBNull.Value;
+                            pValTxt.Value = rawVal ?? "";
+                        }
+
+                        _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                        total++;
+                    }
+                }
+
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+                return total;
+            }
+
+            /// <summary>Read synced=0 from both operator table and narrow_v2 for stage-2 sync.</summary>
+            public static async Task<List<PendingRow>> ReadPendingBatchAllTablesAsync(string dbPath, int limit, CancellationToken ct = default)
+            {
+                var rows = new List<PendingRow>();
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $@"
+SELECT rowid, configID, plant_id, trans_type, ts, value, value_text, 'narrow' AS src
+FROM AQ_readings_narrow_v2 WHERE synced = 0
+UNION ALL
+SELECT rowid, configID, plant_id, trans_type, ts, value, value_text, 'operator' AS src
+FROM AQ_readings_operator_v1 WHERE synced = 0
+LIMIT {limit};";
+                await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    rows.Add(new PendingRow
+                    {
+                        RowId     = reader.GetInt64(0),
+                        ConfigId  = reader.GetInt32(1),
+                        PlantId   = reader.GetInt32(2),
+                        TransType = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                        Ts        = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                        Value     = reader.IsDBNull(5) ? null : reader.GetDouble(5),
+                        ValueText = reader.IsDBNull(6) ? null : reader.GetString(6),
+                        TableSource = reader.IsDBNull(7) ? "narrow" : reader.GetString(7),
+                    });
+                }
+                return rows;
+            }
+
+            public static async Task MarkSyncedAllTablesAsync(string dbPath, List<PendingRow> rows, CancellationToken ct = default)
+            {
+                if (rows.Count == 0) return;
+                var narrowIds = string.Join(",", rows.Where(r => r.TableSource == "narrow").Select(r => r.RowId));
+                var operatorIds = string.Join(",", rows.Where(r => r.TableSource == "operator").Select(r => r.RowId));
+
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var tx = conn.BeginTransaction();
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+
+                if (!string.IsNullOrEmpty(narrowIds))
+                {
+                    cmd.CommandText = $"UPDATE AQ_readings_narrow_v2 SET synced = 1 WHERE rowid IN ({narrowIds});";
+                    await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+                if (!string.IsNullOrEmpty(operatorIds))
+                {
+                    cmd.CommandText = $"UPDATE AQ_readings_operator_v1 SET synced = 1 WHERE rowid IN ({operatorIds});";
+                    await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+            }
+
+            /// <summary>Read rows for given configIDs from both tables (no synced filter).</summary>
+            public static async Task<List<(int ConfigId, string Ts, double? Value, string? ValueText)>> ReadOperatorDataAsync(
+                string dbPath, IEnumerable<int> configIds, string? date = null, CancellationToken ct = default)
+            {
+                var result = new List<(int, string, double?, string?)>();
+                var inClause = string.Join(",", configIds);
+                if (string.IsNullOrEmpty(inClause)) return result;
+
+                // date range: [date 00:00:00, nextDay 00:00:00] inclusive — covers 00:00–24:00 of the day
+                string dateFilter = "";
+                if (!string.IsNullOrEmpty(date) &&
+                    DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var parsedDate))
+                {
+                    var nextDay = parsedDate.AddDays(1).ToString("yyyy-MM-dd");
+                    dateFilter = $"AND ts >= '{date} 00:00:00' AND ts <= '{nextDay} 00:00:00'";
+                }
+
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+
+                // ✅ table may be missing (fresh / swapped data.db, Operator.refresh not run yet) -> read what exists
+                var parts = new List<string>();
+                foreach (var table in new[] { "AQ_readings_narrow_v2", OperatorTable })
+                    if (await TableExistsAsync(conn, table, ct).ConfigureAwait(false))
+                        parts.Add($"SELECT configID, ts, value, value_text FROM {table} WHERE configID IN ({inClause}) {dateFilter}");
+                if (parts.Count == 0) return result;
+
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = string.Join("\nUNION ALL\n", parts) + ";";
+                await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    result.Add((
+                        reader.GetInt32(0),
+                        reader.IsDBNull(1) ? "" : reader.GetString(1),
+                        reader.IsDBNull(2) ? null : reader.GetDouble(2),
+                        reader.IsDBNull(3) ? null : reader.GetString(3)
+                    ));
+                }
+                return result;
+            }
+
+            /// <summary>Upsert a single operator record from LabVenture (stage 0) into the correct table by configID.</summary>
+            public static async Task UpsertOperatorRecordRoutedAsync(
+                int configId, int plantId, string transType, string ts,
+                double? value, string? valueText, string station,
+                string dbPath, HashSet<int> dashboardConfigIds, CancellationToken ct = default)
+            {
+                Initialize(dbPath);
+                var table = dashboardConfigIds.Contains(configId)
+                    ? "AQ_readings_narrow_v2"
+                    : "AQ_readings_operator_v1";
+
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $@"
+INSERT INTO {table}
+(ts, trans_type, plant_id, configID, station, header, value, value_text, updated_at, synced)
+VALUES ($ts, $type, $plant, $cfg, $station, '', $val, $valtxt, datetime('now','+7 hours'), 0)
+ON CONFLICT(ts, configID, plant_id, trans_type)
+DO UPDATE SET
+  value      = COALESCE(excluded.value, value),
+  value_text = COALESCE(excluded.value_text, value_text),
+  updated_at = excluded.updated_at,
+  synced     = 0;";
+                cmd.Parameters.AddWithValue("$ts",      ts);
+                cmd.Parameters.AddWithValue("$type",    transType);
+                cmd.Parameters.AddWithValue("$plant",   plantId);
+                cmd.Parameters.AddWithValue("$cfg",     configId);
+                cmd.Parameters.AddWithValue("$station", station);
+                cmd.Parameters.AddWithValue("$val",     value.HasValue ? (object)value.Value : DBNull.Value);
+                cmd.Parameters.AddWithValue("$valtxt",  (object?)valueText ?? DBNull.Value);
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
             // ==============================
             // Latest View (aligned for Thailand) + raw view
             // ==============================
@@ -1819,8 +2140,169 @@ JOIN pick p
                     createAligned.ExecuteNonQuery();
                 }
             }
-        }
-    }
+
+            // ==============================
+            // Stage 0 offline support
+            // ==============================
+
+            /// <summary>Add synced column to existing DB (safe to call repeatedly).</summary>
+            public static void MigrateAddSyncedColumn(string dbPath)
+            {
+                try
+                {
+                    using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                    conn.Open();
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = "ALTER TABLE AQ_readings_narrow_v2 ADD COLUMN synced INTEGER NOT NULL DEFAULT 1;";
+                    cmd.ExecuteNonQuery();
+                }
+                catch { /* column already exists — ignore */ }
+            }
+
+            public static async Task<int> CountPendingAsync(string dbPath, CancellationToken ct = default)
+            {
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+
+                cmd.CommandText = "SELECT COUNT(*) FROM AQ_readings_narrow_v2 WHERE synced = 0;";
+                var r1 = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                int total = r1 is long l1 ? (int)l1 : 0;
+
+                if (await TableExistsAsync(conn, OperatorTable, ct).ConfigureAwait(false))
+                {
+                    cmd.CommandText = "SELECT COUNT(*) FROM AQ_readings_operator_v1 WHERE synced = 0;";
+                    var r2 = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                    total += r2 is long l2 ? (int)l2 : 0;
+                }
+
+                return total;
+            }
+
+            public sealed class PendingRow
+            {
+                public long RowId { get; init; }
+                public int ConfigId { get; init; }
+                public int PlantId { get; init; }
+                public string TransType { get; init; } = "";
+                public string Ts { get; init; } = "";
+                public double? Value { get; init; }
+                public string? ValueText { get; init; }
+                public string TableSource { get; init; } = "narrow"; // "narrow" | "operator"
+            }
+
+            public static async Task<List<PendingRow>> ReadPendingBatchAsync(string dbPath, int limit, CancellationToken ct = default)
+            {
+                var rows = new List<PendingRow>();
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"SELECT rowid, configID, plant_id, trans_type, ts, value, value_text FROM AQ_readings_narrow_v2 WHERE synced = 0 LIMIT {limit};";
+                await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    rows.Add(new PendingRow
+                    {
+                        RowId     = reader.GetInt64(0),
+                        ConfigId  = reader.GetInt32(1),
+                        PlantId   = reader.GetInt32(2),
+                        TransType = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                        Ts        = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                        Value     = reader.IsDBNull(5) ? null : reader.GetDouble(5),
+                        ValueText = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    });
+                }
+                return rows;
+            }
+
+            public static async Task MarkSyncedAsync(string dbPath, List<long> rowIds, CancellationToken ct = default)
+            {
+                if (rowIds.Count == 0) return;
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var tx = conn.BeginTransaction();
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                var ids = string.Join(",", rowIds);
+                cmd.CommandText = $"UPDATE AQ_readings_narrow_v2 SET synced = 1 WHERE rowid IN ({ids});";
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+            }
+
+            /// <summary>Upsert a single operator record from LabVenture (stage 0), marks synced=0.</summary>
+            public static async Task UpsertOperatorRecordAsync(
+                int configId, int plantId, string transType, string ts,
+                double? value, string? valueText, string station,
+                string dbPath, CancellationToken ct = default)
+            {
+                Initialize(dbPath);
+                await using var conn = new SqliteConnection($"Data Source={dbPath};Cache=Shared;Pooling=True;");
+                await conn.OpenAsync(ct).ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+INSERT INTO AQ_readings_narrow_v2
+(ts, trans_type, plant_id, configID, station, header, value, value_text, updated_at, synced)
+VALUES ($ts, $type, $plant, $cfg, $station, '', $val, $valtxt, datetime('now','+7 hours'), 0)
+ON CONFLICT(ts, configID, plant_id, trans_type)
+DO UPDATE SET
+  value      = COALESCE(excluded.value, value),
+  value_text = COALESCE(excluded.value_text, value_text),
+  updated_at = excluded.updated_at,
+  synced     = 0;";
+                cmd.Parameters.AddWithValue("$ts",      ts);
+                cmd.Parameters.AddWithValue("$type",    transType);
+                cmd.Parameters.AddWithValue("$plant",   plantId);
+                cmd.Parameters.AddWithValue("$cfg",     configId);
+                cmd.Parameters.AddWithValue("$station", station);
+                cmd.Parameters.AddWithValue("$val",     value.HasValue ? (object)value.Value : DBNull.Value);
+                cmd.Parameters.AddWithValue("$valtxt",  (object?)valueText ?? DBNull.Value);
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            public static async Task WritePendingToAquadatAsync(string token, List<PendingRow> rows, CancellationToken ct)
+            {
+                var inputParts = rows.Select(r =>
+                {
+                    var date = r.Ts.Length >= 10 ? r.Ts[..10] : r.Ts;
+                    // Extract HH:mm (varchar(5)) — ts may be "yyyy-MM-dd HH:mm" or "yyyy-MM-dd HH:mm:ss"
+                    var time = r.Ts.Length >= 16 ? r.Ts[11..16] : "00:00";
+                    var val = r.Value.HasValue ? $"\"{r.Value.Value}\"" : (r.ValueText != null ? $"\"{r.ValueText}\"" : "null");
+                    return $"{{date:\"{date}\",configparam_id:{r.ConfigId},time:\"{time}\",value:{val},trans_type:\"{r.TransType}\",flag_value:\"0\"}}";
+                });
+                var mutation = $"mutation{{update_transaction_datavalues(input_data:[{string.Join(",", inputParts)}]){{return_status return_message}}}}";
+                var aqUrl = Environment.GetEnvironmentVariable("AQUADAT_GRAPHQL_URL") ?? "https://aquadat.mwa.co.th/graphql";
+
+                using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+                client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
+                var payload = System.Text.Json.JsonSerializer.Serialize(new { query = mutation });
+                using var hreq = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, aqUrl);
+                hreq.Content = new System.Net.Http.StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+                using var hresp = await client.SendAsync(hreq, ct).ConfigureAwait(false);
+                hresp.EnsureSuccessStatusCode();
+
+                var body = await hresp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+
+                // Check for GraphQL errors array first
+                if (doc.RootElement.TryGetProperty("errors", out var errs) && errs.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    var errMsg = errs.EnumerateArray().FirstOrDefault().TryGetProperty("message", out var em) ? em.GetString() : body;
+                    throw new InvalidOperationException($"Aquadat GraphQL error: {errMsg}");
+                }
+
+                if (doc.RootElement.TryGetProperty("data", out var data) &&
+                    data.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    data.TryGetProperty("update_transaction_datavalues", out var result) &&
+                    result.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    result.TryGetProperty("return_status", out var status) &&
+                    status.ValueKind == System.Text.Json.JsonValueKind.False)
+                {
+                    var msg = result.TryGetProperty("return_message", out var m) ? m.GetString() : "unknown";
+                    throw new InvalidOperationException($"Aquadat write rejected: {msg}");
+                }
+            }
+        } // end AQtable
+    } // end AquadatFastCli
 
     public sealed class AqFastApiImpl : AqApiModule.IAqFastApi
     {
