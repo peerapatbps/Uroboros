@@ -122,6 +122,45 @@ public sealed class PtcFetchEmbedSrcListTests
     }
 }
 
+public sealed class PtcParseNewGraphHtmlTests
+{
+    private static string Page(string pointsUpperWd, string pointsLowerWd) =>
+        "<script>\n" +
+        "const DATASETS    = [ {label:'2026-11-04 P',_signal:'p',data:[{\"x\":\"2022-01-01 00:00:00\",\"y\":1.12}]}," +
+        "{label:'U wd',_trendType:'wd',_ptcRole:'upper',hidden:false,data:[" + pointsUpperWd + "]}," +
+        "{label:'C wd',_trendType:'wd',_ptcRole:'center',data:[{\"x\":\"2022-01-01 00:00:00\",\"y\":1.3}]}," +
+        "{label:'L wd',_trendType:'wd',_ptcRole:'lower',data:[" + pointsLowerWd + "]}\n ];\n" +
+        "const ACTIVE_BASELINE_MODE = \"wd\";\n</script>";
+
+    [Fact]
+    public void QuotedJsonPointKeys_AreParsed()
+    {
+        // format served by newgraph since ~2026-11 (json_encode points)
+        var html = Page(
+            "{\"x\":\"2022-01-01 00:00:00\",\"y\":1.6,\"_real_x\":\"2001-01-01 00:00:00\"},{\"x\":\"2022-01-01 01:00:00\",\"y\":1.8}",
+            "{\"x\":\"2022-01-01 00:00:00\",\"y\":0.9},{\"x\":\"2022-01-01 01:00:00\",\"y\":1.0}");
+
+        var map = PTC.ParseNewGraphHtml(html);
+
+        Assert.True(map.ContainsKey("01:00"));
+        Assert.Equal(1.8, map["01:00"].Ucl, precision: 5);
+        Assert.Equal(1.0, map["01:00"].Lcl, precision: 5);
+    }
+
+    [Fact]
+    public void BarePointKeys_StillParsed()
+    {
+        var html = Page(
+            "{x:'2022-01-01 00:00:00',y:1.6},{x:'2022-01-01 01:00:00',y:1.8}",
+            "{x:'2022-01-01 00:00:00',y:0.9},{x:'2022-01-01 01:00:00',y:1.0}");
+
+        var map = PTC.ParseNewGraphHtml(html);
+
+        Assert.Equal(1.8, map["01:00"].Ucl, precision: 5);
+        Assert.Equal(1.0, map["01:00"].Lcl, precision: 5);
+    }
+}
+
 public sealed class PtcDbTests : IDisposable
 {
     private readonly string _dbPath;

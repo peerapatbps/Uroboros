@@ -423,6 +423,13 @@ namespace Uroboros
             if (string.IsNullOrWhiteSpace(url)) return result;
 
             var html = await _http.GetStringAsync(url, ct).ConfigureAwait(false);
+            return ParseNewGraphHtml(html);
+        }
+
+        // Pure parser for a newgraph index.php page (no HTTP) — testable.
+        internal static Dictionary<string, (double Ucl, double Lcl)> ParseNewGraphHtml(string html)
+        {
+            var result = new Dictionary<string, (double Ucl, double Lcl)>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(html)) return result;
 
             var activeMode = ExtractJsConstString(html, "ACTIVE_BASELINE_MODE");
@@ -634,7 +641,8 @@ namespace Uroboros
         {
             var m = Regex.Match(
                 jsObj ?? "",
-                @"(?:^|[,{]\s*)" + Regex.Escape(propName) + @"\s*:\s*['""`](?<v>[^'""`]*)['""`]",
+                // key may be bare (_ptcRole:'upper') or quoted JSON ("x":"2022-01-01 00:00:00")
+                @"(?:^|[,{]\s*)['""]?" + Regex.Escape(propName) + @"['""]?\s*:\s*['""`](?<v>[^'""`]*)['""`]",
                 RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
             return m.Success ? m.Groups["v"].Value : null;
@@ -644,7 +652,7 @@ namespace Uroboros
         {
             var m = Regex.Match(
                 jsObj ?? "",
-                @"(?:^|[,{]\s*)" + Regex.Escape(propName) + @"\s*:\s*(?<v>[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
+                @"(?:^|[,{]\s*)['""]?" + Regex.Escape(propName) + @"['""]?\s*:\s*(?<v>[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
                 RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
             if (!m.Success) return null;
