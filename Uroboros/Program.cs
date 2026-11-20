@@ -3334,6 +3334,14 @@ public static class Program
 {
     public static async Task Main()
     {
+        // Standalone HTTP probe for the aquadat2 AD/ADFS login flow — does not boot the engine.
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2LoginProbe.RunAsync().ConfigureAwait(false);
+            return;
+        }
+
         // Machine may use the Thai Buddhist calendar (พ.ศ.) → force ค.ศ. for the whole process before anything formats a date
         Uroboros.CalendarGuard.Ensure(Console.WriteLine);
 
