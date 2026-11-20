@@ -991,7 +991,9 @@ namespace Uroboros
                         if (string.IsNullOrEmpty(d) || string.IsNullOrEmpty(t))
                             continue;
 
-                        var ts = ParseLogicalTs(d, t);
+                        // one malformed row (e.g. "8:00", "08:00:00", "--") must not fail the whole refresh
+                        if (!TryParseLogicalTs(d, t, out var ts))
+                            continue;
 
                         if (ts >= startTs && ts <= endTs)
                             kept.Add(row);
@@ -1004,15 +1006,28 @@ namespace Uroboros
                 return filtered;
             }
 
-            private static DateTime ParseLogicalTs(string ymd, string hhmm)
+            internal static bool TryParseLogicalTs(string ymd, string hhmm, out DateTime ts)
             {
-                var d = DateTime.ParseExact(ymd, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                ts = default;
 
-                if (hhmm == "24:00")
-                    return d.AddDays(1); // next day 00:00
+                // trans_dtm may carry a time suffix ("2026-11-12 00:00:00" / "2026-11-12T00:00:00")
+                var dm = Regex.Match(ymd ?? "", "(?<d>\\d{4}-\\d{2}-\\d{2})");
+                if (!dm.Success ||
+                    !DateTime.TryParseExact(dm.Groups["d"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+                    return false;
 
-                var t = TimeSpan.ParseExact(hhmm, @"hh\:mm", CultureInfo.InvariantCulture);
-                return d.Add(t);
+                // accept "H:mm", "HH:mm", "HH:mm:ss"; "24:00" = next day 00:00
+                var tm = Regex.Match((hhmm ?? "").Trim(), "^(?<h>\\d{1,2}):(?<m>\\d{2})(:\\d{2})?$");
+                if (!tm.Success) return false;
+
+                var hh = int.Parse(tm.Groups["h"].Value, CultureInfo.InvariantCulture);
+                var mm = int.Parse(tm.Groups["m"].Value, CultureInfo.InvariantCulture);
+
+                if (hh == 24 && mm == 0) { ts = d.AddDays(1); return true; }
+                if (hh > 23 || mm > 59) return false;
+
+                ts = d.AddHours(hh).AddMinutes(mm);
+                return true;
             }
 
             // =========================================================
@@ -1983,7 +1998,7 @@ LIMIT {limit};";
                     DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
                         System.Globalization.DateTimeStyles.None, out var parsedDate))
                 {
-                    var nextDay = parsedDate.AddDays(1).ToString("yyyy-MM-dd");
+                    var nextDay = parsedDate.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
                     dateFilter = $"AND ts >= '{date} 00:00:00' AND ts <= '{nextDay} 00:00:00'";
                 }
 

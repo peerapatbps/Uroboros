@@ -25,10 +25,10 @@ namespace Uroboros
 
     public sealed class AlarmModeConfig
     {
-        public double WarmupMinutes { get; set; } = 15;   // FSNL length after engine start
+        public double WarmupMinutes { get; set; } = 30;   // FSNL length after engine start (= window × interval)
         public double MinFreshRatio { get; set; } = 0.9;  // fresh samples / window needed for a param to be "ready"
         public int StaleSec { get; set; } = 300;          // source not updated for this long = stale
-        public int IntervalSec { get; set; } = 30;        // history sampling interval (must match metric.history.sample)
+        public int IntervalSec { get; set; } = 60;        // history sampling interval (must match metric.history.sample)
         public int ClearGraceSec { get; set; } = 120;     // keep sending active:false this long after a clear
     }
 
@@ -50,6 +50,7 @@ namespace Uroboros
         public double K { get; set; } = 2.0;
         public int Window { get; set; } = 30;
         public double SigmaFloor { get; set; } = 0.0;
+        public double PctFloor { get; set; } = 0.0;       // min band half-width as % of mean (3 = ±3%)
 
         // threshold
         public string Op { get; set; } = ">";
@@ -60,6 +61,8 @@ namespace Uroboros
         public string? FallbackText { get; set; }
         public int Repeat { get; set; } = 2;
         public int TtlSec { get; set; } = 300;
+        /// <summary>Passed through to the feed as-is (annunciator layout: map / value / status).</summary>
+        public JsonElement? Ui { get; set; }
     }
 
     public sealed class AlarmRulesConfig
@@ -181,6 +184,58 @@ namespace Uroboros
             return null;
         }
 
+        /// <summary>
+        /// Realtime source: "STREAM.param" (e.g. "CHEM1.cl_S3") or { stream, param }.
+        /// Lab sources ("lab:123", { configparam_id }) return null.
+        /// </summary>
+        public (string Stream, string Param)? ResolveRealtime()
+        {
+            if (ResolveConfigParamId() != null || SourceMetric is not { } sm) return null;
+            string? stream = null, param = null;
+            if (sm.ValueKind == JsonValueKind.String)
+            {
+                var s = (sm.GetString() ?? "").Trim();
+                var dot = s.IndexOf('.');
+                if (dot > 0 && dot < s.Length - 1 && !s.Contains(':')) { stream = s[..dot]; param = s[(dot + 1)..]; }
+            }
+            else if (sm.ValueKind == JsonValueKind.Object
+                     && sm.TryGetProperty("stream", out var st) && st.ValueKind == JsonValueKind.String
+                     && sm.TryGetProperty("param", out var pa) && pa.ValueKind == JsonValueKind.String)
+            {
+                stream = st.GetString(); param = pa.GetString();
+            }
+            if (string.IsNullOrWhiteSpace(stream) || string.IsNullOrWhiteSpace(param)) return null;
+            return (stream.Trim().ToUpperInvariant(), param.Trim());
+        }
+
+        /// <summary>Threshold rule on metrics_current for a realtime Event Class. Id = "ec:&lt;event_class_id&gt;".</summary>
+        public AlarmRule? ToRealtimeRule()
+        {
+            if (!Enabled || Rule == null) return null;
+            var rt = ResolveRealtime();
+            if (rt == null) return null;
+            return new AlarmRule
+            {
+                Id = "ec:" + EventClassId,
+                Type = "threshold",
+                Enabled = true,
+                Stream = rt.Value.Stream,
+                Param = rt.Value.Param,
+                Zone = Zone ?? "",
+                Severity = Severity,
+                Title = Title ?? EventClassId,
+                Unit = Rule.Unit ?? "",
+                Decimals = Math.Clamp(Rule.Decimals ?? 2, 0, 6),
+                ForPolls = Math.Max(1, Rule.ForPolls ?? 1),
+                Op = Rule.Op ?? ">",
+                Value = Rule.Value,
+                Hysteresis = Rule.Hysteresis,
+                MessageTemplate = MessageTemplate ?? new(),
+                FallbackText = FallbackText,
+                Ui = Ui,
+            };
+        }
+
         public LabRule? ToLabRule()
         {
             if (!Enabled || Rule == null) return null;
@@ -220,30 +275,35 @@ namespace Uroboros
 
     // ------------------------------------------------------------------ math
 
-    public readonly record struct AnomalyResult(double Latest, double Mean, double Sigma, double Z);
+    /// <summary>EffSigma = the σ actually used for z and the ±k band (after sigma_floor / pct_floor).</summary>
+    public readonly record struct AnomalyResult(double Latest, double Mean, double Sigma, double Z, double EffSigma);
 
     public static class AnomalyMath
     {
         /// <summary>
-        /// z of the LAST value against the whole window (latest included), population sigma,
-        /// sigma raised to sigmaFloor so a flat/zero signal cannot blow z up.
+        /// z of <paramref name="latest"/> against a baseline of the PREVIOUS samples (latest not included,
+        /// so a step is not diluted and z is not capped at (n-1)/√n). Population σ.
+        /// Effective σ = max(σ, sigmaFloor, pctFloor% × |mean| / k), so
+        /// |z| ≥ k  ⇔  |latest − mean| ≥ max(k·σ, k·sigmaFloor, pctFloor% × |mean|).
+        /// pctFloor stops a quiet signal (tiny σ) from alarming on small, harmless moves.
         /// </summary>
-        public static AnomalyResult Evaluate(IReadOnlyList<double> windowOldestFirst, double sigmaFloor)
+        public static AnomalyResult Evaluate(
+            IReadOnlyList<double> baselineOldestFirst, double latest, double sigmaFloor, double pctFloor = 0, double k = 0)
         {
-            var n = windowOldestFirst.Count;
-            if (n == 0) return new AnomalyResult(0, 0, 0, 0);
+            var n = baselineOldestFirst.Count;
+            if (n == 0) return new AnomalyResult(latest, latest, 0, 0, Math.Max(sigmaFloor, 1e-12));
 
             double sum = 0;
-            for (var i = 0; i < n; i++) sum += windowOldestFirst[i];
+            for (var i = 0; i < n; i++) sum += baselineOldestFirst[i];
             var mean = sum / n;
 
             double sq = 0;
-            for (var i = 0; i < n; i++) { var d = windowOldestFirst[i] - mean; sq += d * d; }
+            for (var i = 0; i < n; i++) { var d = baselineOldestFirst[i] - mean; sq += d * d; }
             var sigma = Math.Sqrt(sq / n);
 
-            var eff = Math.Max(Math.Max(sigma, sigmaFloor), 1e-12);
-            var latest = windowOldestFirst[n - 1];
-            return new AnomalyResult(latest, mean, sigma, (latest - mean) / eff);
+            var pctSigma = pctFloor > 0 && k > 0 ? pctFloor / 100.0 * Math.Abs(mean) / k : 0;
+            var eff = Math.Max(Math.Max(Math.Max(sigma, sigmaFloor), pctSigma), 1e-12);
+            return new AnomalyResult(latest, mean, sigma, (latest - mean) / eff, eff);
         }
 
         public static bool Breach(string op, double v, double thr, double hyst, bool wasActive)
@@ -278,11 +338,11 @@ namespace Uroboros
     {
         /// <summary>
         /// Oldest-first series for charting. When k is supplied each point also carries the rolling
-        /// mean/σ/z/±kσ computed exactly like alarm.eval does (window ending at that point).
-        /// Pass newest-first rows holding up to n + window - 1 entries.
+        /// mean/σ/z/±kσ computed exactly like alarm.eval does (baseline = the window samples before that point).
+        /// Pass newest-first rows holding up to n + window entries.
         /// </summary>
         public static List<HistoryPoint> Build(
-            IReadOnlyList<HistoryRow> rowsNewestFirst, int n, int window, double sigmaFloor, double? k)
+            IReadOnlyList<HistoryRow> rowsNewestFirst, int n, int window, double sigmaFloor, double? k, double pctFloor = 0)
         {
             var asc = rowsNewestFirst.Reverse().ToList();
             var points = new List<HistoryPoint>(asc.Count);
@@ -296,17 +356,16 @@ namespace Uroboros
                     SrcTs = asc[i].SrcTs?.ToOffset(TimeSpan.FromHours(7)).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 };
 
-                if (k.HasValue && window >= 2 && i >= window - 1)
+                if (k.HasValue && window >= 2 && i >= window)
                 {
                     var w = new List<double>(window);
-                    for (var j = i - window + 1; j <= i; j++) w.Add(asc[j].Value);
-                    var res = AnomalyMath.Evaluate(w, sigmaFloor);
-                    var eff = Math.Max(Math.Max(res.Sigma, sigmaFloor), 1e-12);
+                    for (var j = i - window; j < i; j++) w.Add(asc[j].Value);
+                    var res = AnomalyMath.Evaluate(w, asc[i].Value, sigmaFloor, pctFloor, k.Value);
                     p.Mean = res.Mean;
                     p.Sigma = res.Sigma;
                     p.Z = res.Z;
-                    p.Upper = res.Mean + k.Value * eff;
-                    p.Lower = res.Mean - k.Value * eff;
+                    p.Upper = res.Mean + k.Value * res.EffSigma;
+                    p.Lower = res.Mean - k.Value * res.EffSigma;
                 }
                 points.Add(p);
             }
@@ -634,6 +693,8 @@ namespace Uroboros
         [JsonPropertyName("ttl_sec")] public int TtlSec { get; set; } = 300;
         [JsonPropertyName("since")] public string? Since { get; set; }
         [JsonPropertyName("ui")] public JsonElement? Ui { get; set; }
+        /// <summary>true = driven by a test-mode fake lab value (AlarmTestOverlay); omitted otherwise.</summary>
+        [JsonPropertyName("test")] public bool? Test { get; set; }
     }
 
     /// <summary>One line of the monitoring page (BellBeast z-score chart / debug view).</summary>
@@ -664,6 +725,7 @@ namespace Uroboros
         [JsonPropertyName("k")] public double? K { get; set; }
         [JsonPropertyName("window")] public int? Window { get; set; }
         [JsonPropertyName("sigma_floor")] public double? SigmaFloor { get; set; }
+        [JsonPropertyName("pct_floor")] public double? PctFloor { get; set; }
         [JsonPropertyName("upper")] public double? Upper { get; set; }
         [JsonPropertyName("lower")] public double? Lower { get; set; }
 
@@ -683,6 +745,8 @@ namespace Uroboros
             public DateTimeOffset? ClearedAt;
             public double LastValue;
             public double? LastZ;
+            /// <summary>Raised/held by a test-mode realtime value (TestRealtimeOverlay); cleared once the episode is over.</summary>
+            public bool TestDriven;
         }
 
         private readonly IAlarmDataSource _src;
@@ -743,19 +807,19 @@ namespace Uroboros
                     row.K = r.K;
                     row.Window = r.Window;
                     row.SigmaFloor = r.SigmaFloor;
+                    row.PctFloor = r.PctFloor;
 
                     if (rows.Count >= 3)
                     {
-                        var take = Math.Min(r.Window, rows.Count);
-                        var w = rows.Take(take).Reverse().Select(x => x.Value).ToList();
-                        var res = AnomalyMath.Evaluate(w, r.SigmaFloor);
-                        var eff = Math.Max(Math.Max(res.Sigma, r.SigmaFloor), 1e-12);
+                        var take = Math.Min(r.Window, rows.Count - 1);
+                        var w = rows.Skip(1).Take(take).Reverse().Select(x => x.Value).ToList();
+                        var res = AnomalyMath.Evaluate(w, rows[0].Value, r.SigmaFloor, r.PctFloor, r.K);
                         row.Value = res.Latest;
                         row.Mean = res.Mean;
                         row.Sigma = res.Sigma;
                         row.Z = res.Z;
-                        row.Upper = res.Mean + r.K * eff;
-                        row.Lower = res.Mean - r.K * eff;
+                        row.Upper = res.Mean + r.K * res.EffSigma;
+                        row.Lower = res.Mean - r.K * res.EffSigma;
                         row.LastTs = Fmt(rows[0].Ts);
                         row.SrcTs = rows[0].SrcTs.HasValue ? Fmt(rows[0].SrcTs.Value) : null;
                     }
@@ -791,40 +855,53 @@ namespace Uroboros
             => t.ToOffset(TimeSpan.FromHours(7)).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
         public IReadOnlyList<AlarmItem> Evaluate(
-            AlarmRulesConfig cfg, IReadOnlyList<LabRule> labRules, AlarmMode mode, DateTimeOffset now)
+            AlarmRulesConfig cfg, IReadOnlyList<LabRule> labRules, AlarmMode mode, DateTimeOffset now,
+            IReadOnlyList<AlarmRule>? eventClassRules = null)
         {
             var items = new List<AlarmItem>();
             var seen = new HashSet<string>();
 
-            foreach (var r in cfg.Rules)
+            // alarm_rules.json rules, then realtime Event Classes (ids "ec:…") — same threshold path
+            var rules = eventClassRules == null ? cfg.Rules : cfg.Rules.Concat(eventClassRules);
+            foreach (var r in rules)
             {
-                if (!r.Enabled || string.IsNullOrWhiteSpace(r.Id)) continue;
-                seen.Add(r.Id);
+                if (!r.Enabled || string.IsNullOrWhiteSpace(r.Id) || !seen.Add(r.Id)) continue;
                 var st = GetState(r.Id);
-
-                Obs obs;
-                bool hold;
-                string kind;
-                double? limit = null;
 
                 if (IsAnomaly(r))
                 {
-                    kind = "anomaly";
-                    hold = false;
-                    obs = ObserveAnomaly(r, cfg.Mode, mode, now);
+                    var aobs = ObserveAnomaly(r, cfg.Mode, mode, now);
+                    Step(st, aobs, Math.Max(1, r.ForPolls), false, now);
+                    Emit(items, st, MetaOf(r, "anomaly", null), cfg.Mode, now);
+                    continue;
+                }
+
+                // test mode: a fake realtime value (TestRealtimeOverlay) is what GetCurrent returns while it lasts.
+                // When it is removed/expired, end the test episode right away (the real source may be stale and
+                // "hold" would otherwise keep the fake alarm up); the real value must then re-confirm on its own.
+                var testNow = TestRealtimeOverlay.Get(r.Stream, r.Param, now) != null;
+                if (!testNow && st.TestDriven && st.Active)
+                {
+                    st.Active = false;
+                    st.ClearedAt = now;
+                    st.Consecutive = 0;
+                    _reasons[r.Id] = "[TEST] ended";
                 }
                 else
                 {
-                    kind = "threshold";
-                    hold = true; // stale detector must not silently clear an active alarm
-                    limit = r.Value;
-                    obs = ObserveThreshold(r, cfg.Mode, st.Active, now);
+                    if (testNow && !st.TestDriven) { st.TestDriven = true; st.Consecutive = 0; }   // count fake polls from 0
+                    var obs = ObserveThreshold(r, cfg.Mode, st.Active, now);
+                    Step(st, obs, Math.Max(1, r.ForPolls), true, now);   // hold: stale detector must not silently clear an active alarm
+                    if (testNow) _reasons[r.Id] = "[TEST] " + _reasons.GetValueOrDefault(r.Id);
                 }
 
-                Step(st, obs, Math.Max(1, r.ForPolls), hold, now);
-                Emit(items, st, new Meta(r.Id, kind, r.Severity, r.Zone,
-                    string.IsNullOrWhiteSpace(r.Title) ? r.Id : r.Title, r.Unit, r.Decimals,
-                    r.MessageTemplate, r.FallbackText, r.Repeat, r.TtlSec, limit, null), cfg.Mode, now);
+                var before = items.Count;
+                Emit(items, st, MetaOf(r, "threshold", r.Value), cfg.Mode, now);
+                if (st.TestDriven)
+                {
+                    if (items.Count > before) TestSignal.Apply(items[^1]);
+                    else if (!testNow) st.TestDriven = false;   // episode (incl. clear grace) is over
+                }
             }
 
             foreach (var lr in labRules)
@@ -839,6 +916,11 @@ namespace Uroboros
                 Emit(items, st, new Meta(id, "lab_sample", lr.Severity, lr.Zone,
                     string.IsNullOrWhiteSpace(lr.Title) ? lr.Id : lr.Title, lr.Unit, lr.Decimals,
                     lr.MessageTemplate, lr.FallbackText, 2, 300, lr.Value, lr.Ui), cfg.Mode, now);
+                if (TestLabOverlay.Get(lr.ConfigParamId, now) != null)
+                {
+                    if (items.Count > 0 && items[^1].AlarmId == id) TestSignal.Apply(items[^1]);
+                    _reasons[id] = "[TEST] " + _reasons.GetValueOrDefault(id);
+                }
             }
 
             // forget rules that were removed/disabled
@@ -868,8 +950,8 @@ namespace Uroboros
             var (ok, why) = AnomalyReadiness.Check(rows, r.Window, mc, now);
             if (!ok) { _reasons[r.Id] = why; return default; }
 
-            var window = rows.Take(r.Window).Reverse().Select(x => x.Value).ToList();
-            var res = AnomalyMath.Evaluate(window, r.SigmaFloor);
+            var baseline = rows.Skip(1).Take(r.Window).Reverse().Select(x => x.Value).ToList();
+            var res = AnomalyMath.Evaluate(baseline, rows[0].Value, r.SigmaFloor, r.PctFloor, r.K);
             _reasons[r.Id] = $"z={res.Z:F2}";
             return new Obs(true, Math.Abs(res.Z) >= r.K, res.Latest, res.Z);
         }
@@ -962,6 +1044,10 @@ namespace Uroboros
                 Ui = m.Ui,
             });
         }
+
+        private static Meta MetaOf(AlarmRule r, string kind, double? limit)
+            => new(r.Id, kind, r.Severity, r.Zone, string.IsNullOrWhiteSpace(r.Title) ? r.Id : r.Title, r.Unit, r.Decimals,
+                   r.MessageTemplate, r.FallbackText, r.Repeat, r.TtlSec, limit, r.Ui);
 
         private static bool IsAnomaly(AlarmRule r)
             => string.Equals(r.Type, "anomaly", StringComparison.OrdinalIgnoreCase);

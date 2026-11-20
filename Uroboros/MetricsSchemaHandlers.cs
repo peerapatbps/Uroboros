@@ -123,9 +123,12 @@ namespace Uroboros
                     {
                         count = EventClassCache.Items.Count,
                         lab_rules = EventClassCache.LabRules().Count,
+                        realtime_rules = EventClassCache.RealtimeRules().Select(r => new { r.Id, r.Stream, r.Param, r.Op, r.Value, r.ForPolls, state = reasons.GetValueOrDefault(r.Id) }),
                         last_sync = EventClassCache.LastSyncAt,
                         last_error = EventClassCache.LastError,
                     },
+                    test_overlay = TestLabOverlay.Snapshot(DateTimeOffset.Now).Select(e => new { configparam_id = e.ConfigParamId, value = e.Value, count = e.Count, expires_at = e.ExpiresAt.ToOffset(TimeSpan.FromHours(7)) }),
+                    test_overlay_realtime = TestRealtimeOverlay.Snapshot(DateTimeOffset.Now).Select(e => new { stream = e.Stream, param = e.Param, value = e.Value, expires_at = e.ExpiresAt.ToOffset(TimeSpan.FromHours(7)) }),
                     alarms = AlarmEngine.LastItems,
                 }, ct).ConfigureAwait(false);
             }
@@ -194,8 +197,8 @@ namespace Uroboros
 
                 var window = rule?.Window ?? 30;
                 var src = new SqliteAlarmDataSource(MetricsDb.DbPath, MetricHistoryStore.HistoryDbPath);
-                var rows = src.GetHistory(stream!, param!, n + window - 1);
-                var points = HistorySeries.Build(rows, n, window, rule?.SigmaFloor ?? 0, rule?.K);
+                var rows = src.GetHistory(stream!, param!, n + window);
+                var points = HistorySeries.Build(rows, n, window, rule?.SigmaFloor ?? 0, rule?.K, rule?.PctFloor ?? 0);
 
                 await WriteAsync(hc, 200, new
                 {
@@ -203,7 +206,7 @@ namespace Uroboros
                     stream = stream!.ToUpperInvariant(),
                     param,
                     interval_sec = cfg.Mode.IntervalSec,
-                    rule = rule == null ? null : new { rule.Id, rule.K, rule.Window, rule.SigmaFloor, rule.Unit, rule.Title },
+                    rule = rule == null ? null : new { rule.Id, rule.K, rule.Window, rule.SigmaFloor, rule.PctFloor, rule.Unit, rule.Title },
                     count = points.Count,
                     points,
                 }, ct).ConfigureAwait(false);

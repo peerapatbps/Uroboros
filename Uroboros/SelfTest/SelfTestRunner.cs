@@ -36,6 +36,7 @@ public static class SelfTestRunner
         cases.AddRange(ST_TaskHealth.Run());
         cases.AddRange(ST_StageGate.Run());
         cases.AddRange(ST_SqliteProvider.Run());
+        cases.AddRange(ST_Calendar.Run());
 
         sw.Stop();
 

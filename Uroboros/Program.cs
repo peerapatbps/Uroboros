@@ -323,13 +323,35 @@ public sealed class Scheduler
                     _ctx.Log.Info($"[TASK] OK    {spec.Name} ({durMs} ms)");
                     outcome = new RunOutcome("ok", durMs, null);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException oce)
                 {
-                    durMs ??= null;
-                    _ctx.Log.Warn($"[TASK] CANCELED {spec.Name}");
-                    var timedOut = !ct.IsCancellationRequested && spec.Timeout is not null;
-                    outcome = new RunOutcome(timedOut ? "timeout" : "canceled",
-                        (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds, timedOut ? "spec timeout" : null);
+                    var elapsedMs = (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds;
+
+                    if (ct.IsCancellationRequested)
+                    {
+                        // engine shutting down -> not a task failure
+                        _ctx.Log.Warn($"[TASK] CANCELED {spec.Name} (engine stop)");
+                        outcome = new RunOutcome("canceled", elapsedMs, null);
+                    }
+                    else if (cts.IsCancellationRequested)
+                    {
+                        // our spec timeout fired, or someone canceled this run (admin / sequencer / DB swap)
+                        var timedOut = spec.Timeout is { } to2 && elapsedMs >= (long)to2.TotalMilliseconds - 50;
+                        var err = timedOut
+                            ? $"timeout after {(long)spec.Timeout!.Value.TotalSeconds} s"
+                            : "canceled";
+                        _health?.MarkFail(spec.Name, DateTimeOffset.UtcNow, err, elapsedMs);
+                        _ctx.Log.Warn($"[TASK] {(timedOut ? "TIMEOUT" : "CANCELED")} {spec.Name} ({elapsedMs} ms)");
+                        outcome = new RunOutcome(timedOut ? "timeout" : "canceled", elapsedMs, err);
+                    }
+                    else
+                    {
+                        // nobody canceled us -> an inner timeout (e.g. HttpClient.Timeout) leaked out as a cancel
+                        var err = $"inner timeout: {oce.Message}";
+                        _health?.MarkFail(spec.Name, DateTimeOffset.UtcNow, err, elapsedMs);
+                        _ctx.Log.Error(oce, $"[TASK] FAIL {spec.Name}");
+                        outcome = new RunOutcome("fail", elapsedMs, err);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -525,10 +547,7 @@ public sealed class Rwp1RefreshTask : IEngineTask
         HtmlHookClient.AddIfValid(payload, "rwp1_sumflowp2", sum2Text);
 
         if (payload.Count == 0)
-        {
-            ctx.Log.Warn("[RWP1] payload empty (all invalid)");
-            return;
-        }
+            throw new InvalidOperationException("RWP1 payload empty (all values invalid).");
 
         MetricsDb.UpsertCurrentBatch("RWP1", payload);
 
@@ -575,10 +594,7 @@ public sealed class Rwp2RefreshTask : IEngineTask
         if (!string.IsNullOrWhiteSpace(sum4Text)) payload.Add(("rwp2_sumflowp4", sum4Text, unitText));
 
         if (payload.Count == 0)
-        {
-            ctx.Log.Warn("[RWP2] payload empty (all invalid/blank)");
-            return;
-        }
+            throw new InvalidOperationException("RWP2 payload empty (all values invalid/blank).");
 
         MetricsDb.UpsertCurrentBatch("RWP2", payload);
 
@@ -634,15 +650,11 @@ public sealed class Chem1RefreshTask : IEngineTask
         HtmlHookClient.AddIfValid(payload, "cl_S3", w7Val);
         HtmlHookClient.AddIfValid(payload, "cl_S4", w8Val);
 
-        if (payload.Count > 0)
-        {
-            MetricsDb.UpsertCurrentBatch("CHEM1", payload, DateTimeOffset.UtcNow);
-            ctx.Log.Info($"[CHEM1] saved={payload.Count}");
-        }
-        else
-        {
-            ctx.Log.Warn("[CHEM1] payload empty");
-        }
+        if (payload.Count == 0)
+            throw new InvalidOperationException("CHEM1 payload empty (all values invalid).");
+
+        MetricsDb.UpsertCurrentBatch("CHEM1", payload, DateTimeOffset.UtcNow);
+        ctx.Log.Info($"[CHEM1] saved={payload.Count}");
     }
 }
 
@@ -693,15 +705,11 @@ public sealed class Chem2RefreshTask : IEngineTask
         HtmlHookClient.AddIfValid(payload, "cl_S3", w7Val);
         HtmlHookClient.AddIfValid(payload, "cl_S4", w8Val);
 
-        if (payload.Count > 0)
-        {
-            MetricsDb.UpsertCurrentBatch("CHEM2", payload, DateTimeOffset.UtcNow);
-            ctx.Log.Info($"[CHEM2] saved={payload.Count}");
-        }
-        else
-        {
-            ctx.Log.Warn("[CHEM2] payload empty");
-        }
+        if (payload.Count == 0)
+            throw new InvalidOperationException("CHEM2 payload empty (all values invalid).");
+
+        MetricsDb.UpsertCurrentBatch("CHEM2", payload, DateTimeOffset.UtcNow);
+        ctx.Log.Info($"[CHEM2] saved={payload.Count}");
     }
 }
 
@@ -741,10 +749,7 @@ public sealed class TpsRefreshTask : IEngineTask
         HtmlHookClient.AddIfValid(payload, "TR_sumflow", sumFlowVal);
 
         if (payload.Count == 0)
-        {
-            ctx.Log.Warn("[TPS] payload empty (all invalid)");
-            return;
-        }
+            throw new InvalidOperationException("TPS payload empty (all values invalid).");
 
         // current-only upsert (แทนที่ค่าเดิมเสมอ)
         MetricsDb.UpsertCurrentBatch("TPS", payload, tsUtc: DateTimeOffset.UtcNow);
@@ -824,10 +829,7 @@ public sealed class DpsRefreshTask : IEngineTask
                 payload.Add(("SVwater_sumflow", svSumText, null));
 
             if (payload.Count == 0)
-            {
-                ctx.Log.Warn("[DPS] payload empty");
-                return;
-            }
+                throw new InvalidOperationException("DPS payload empty (all values invalid).");
 
             // ✅ current-only upsert (แทนที่ค่าเดิมเสมอ)
             // เวลา TH: ให้ไปแก้/คุมใน MetricsDb.UpsertCurrent* ตามที่คุยกัน (ToOffset(+7))
@@ -854,25 +856,17 @@ public sealed class BranchDataRefreshTask : IEngineTask
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
     {
-        try
-        {
-            var branches = new[] { "PK", "TP", "RB" };
-            var savedCount = await BranchFetchService.FetchBranchesAndSaveAsync(
-                branches: branches,
-                maxConcurrency: 3
-            ).ConfigureAwait(false);
+        var branches = new[] { "PK", "TP", "RB" };
+        var savedCount = await BranchFetchService.FetchBranchesAndSaveAsync(
+            branches: branches,
+            maxConcurrency: 3,
+            ct: ct
+        ).ConfigureAwait(false);
 
-            ctx.Log.Info($"[BRANCH] OK ({savedCount} saved)");
-        }
-        catch (OperationCanceledException)
-        {
-            ctx.Log.Warn("[BRANCH] canceled");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, "[BRANCH] Error");
-        }
+        if (savedCount == 0)
+            throw new InvalidOperationException($"Branch: no station saved (0/{branches.Length}).");
+
+        ctx.Log.Info($"[BRANCH] OK ({savedCount}/{branches.Length} saved)");
     }
 }
 
@@ -927,18 +921,13 @@ public sealed class PtcQueryOnceTask : IEngineTask
     {
         ctx.Log.Info("[PTC] start");
 
-        try
         {
             // 1) fetch gensvg rel list (in-memory)
             var commonUrl = "http://172.16.193.162/smartmap/station/ptc.php?st=MH";
             var srcList = await Uroboros.PTC.FetchEmbedSrcListAsync(commonUrl, ct).ConfigureAwait(false);
 
             if (srcList.Count == 0)
-            {
-                ctx.Log.Warn("[PTC] No gensvg links found (srcList=0).");
-                ctx.Log.Info("[PTC] done");
-                return;
-            }
+                throw new InvalidOperationException("PTC: no gensvg links found (srcList=0).");
 
             ctx.Log.Info($"[PTC] found={srcList.Count}");
 
@@ -948,6 +937,7 @@ public sealed class PtcQueryOnceTask : IEngineTask
 
             // 3) loop: extract + save
             int ok = 0, empty = 0, fail = 0;
+            const int MaxLeadingFails = 3; // source unreachable (e.g. off-site) -> stop early instead of 18 x 20s timeouts
 
             foreach (var rel in srcList)
             {
@@ -974,29 +964,24 @@ public sealed class PtcQueryOnceTask : IEngineTask
                     ctx.Log.Info($"[PTC] {code} : saved rows={map.Count}");
                     ok++;
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
+                    // includes HttpClient timeout (TaskCanceledException without our ct canceled)
                     fail++;
                     ctx.Log.Error(ex, $"[PTC] {code} : FAIL {ex.Message}");
+
+                    if (ok == 0 && empty == 0 && fail >= MaxLeadingFails)
+                        throw new InvalidOperationException(
+                            $"PTC: source unreachable — first {fail} fetches failed, stopping ({ex.Message})", ex);
                 }
             }
 
             ctx.Log.Info($"[PTC] Summary ok={ok}, empty={empty}, fail={fail}");
-        }
-        catch (OperationCanceledException)
-        {
-            ctx.Log.Warn("[PTC] canceled");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, $"[PTC] Error during execution: {ex.Message}");
-        }
-        finally
-        {
-            // ช่วยลด footprint (optional)
-            // หมายเหตุ: HttpClient ไม่ควร Dispose ทุกครั้ง (เราใช้ static ใน PTC.cs แล้ว)
+
+            // nothing saved at all -> report fail (e.g. off-site: every gensvg fetch fails)
+            if (ok == 0)
+                throw new InvalidOperationException($"PTC: nothing saved (ok=0, empty={empty}, fail={fail}).");
         }
 
         ctx.Log.Info("[PTC] done");
@@ -1049,6 +1034,9 @@ public sealed class AquadatQueryTask : IEngineTask
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
     {
+        // stage 0 = Aquadat unreachable -> fail; stage 2 = syncing pending records -> skip this round
+        if (Uroboros.StageManager.Current == 0)
+            throw new InvalidOperationException("Aquadat unreachable (stage=0).");
         if (Uroboros.StageManager.Current != 1)
         {
             ctx.Log.Info($"[AQUADAT] Skipped: stage={Uroboros.StageManager.Current}");
@@ -1296,7 +1284,7 @@ public sealed class AquadatQueryTask : IEngineTask
         req.DbPathByKey["MAIN"] = dbPath;
         req.DbPrefixByKey["MAIN"] = ""; // narrow_v2
 
-        await aqFast.ProcessMultiAsync(req).ConfigureAwait(false);
+        await aqFast.ProcessMultiAsync(req, ct).ConfigureAwait(false);
 
 
         // 3) refresh CDS remarks (station 15, 62) -> clear old remark tables and rewrite
@@ -1338,6 +1326,9 @@ public sealed class OperatorQueryTask : IEngineTask
         try { AQtable.EnsureOperatorTable(dbPath); }
         catch (Exception ex) { ctx.Log.Error(ex, "[OPERATOR] ensure table failed"); }
 
+        // stage 0 = Aquadat unreachable -> fail; stage 2 = syncing pending records -> skip this round
+        if (Uroboros.StageManager.Current == 0)
+            throw new InvalidOperationException("Aquadat unreachable (stage=0).");
         if (Uroboros.StageManager.Current != 1)
         {
             ctx.Log.Info($"[OPERATOR] Skipped: stage={Uroboros.StageManager.Current}");
@@ -1351,23 +1342,11 @@ public sealed class OperatorQueryTask : IEngineTask
         // Load operator_configids.json
         var jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "operator_configids.json");
         if (!File.Exists(jsonPath))
-        {
-            ctx.Log.Warn("[OPERATOR] operator_configids.json not found, skipping");
-            return;
-        }
+            throw new FileNotFoundException("operator_configids.json not found", jsonPath);
 
-        List<Dictionary<string, JsonElement>> configList;
-        try
-        {
-            var jsonText = await File.ReadAllTextAsync(jsonPath, ct).ConfigureAwait(false);
-            configList = JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(jsonText)
+        var jsonText = await File.ReadAllTextAsync(jsonPath, ct).ConfigureAwait(false);
+        var configList = JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(jsonText)
                          ?? new();
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, "[OPERATOR] Failed to load operator_configids.json");
-            return;
-        }
 
         if (configList.Count == 0) { ctx.Log.Info("[OPERATOR] empty config list"); return; }
 
@@ -1402,15 +1381,8 @@ public sealed class OperatorQueryTask : IEngineTask
         req.DbPathByKey["MAIN"] = dbPath;
         req.DbPrefixByKey["MAIN"] = "OPERATOR";
 
-        try
-        {
-            await aqFast.ProcessMultiAsync(req).ConfigureAwait(false);
-            ctx.Log.Info("[OPERATOR] OK");
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, "[OPERATOR] ProcessMultiAsync failed");
-        }
+        await aqFast.ProcessMultiAsync(req, ct).ConfigureAwait(false);
+        ctx.Log.Info("[OPERATOR] OK");
     }
 }
 
@@ -1429,6 +1401,10 @@ public sealed class AquadatFwsQueryTask : IEngineTask
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
     {
+        // stage 0 = Aquadat unreachable -> fail fast (same as Aquadat.refresh / Operator.refresh)
+        if (Uroboros.StageManager.Current == 0)
+            throw new InvalidOperationException("Aquadat unreachable (stage=0).");
+
         ctx.Log.Info("[AQUADAT FWS] start");
 
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
@@ -1539,7 +1515,7 @@ public sealed class AquadatFwsQueryTask : IEngineTask
         req.DbPathByKey["MAIN"] = dbPath;
         req.DbPrefixByKey["MAIN"] = "FWS"; // << เขียน AQ_readings_FWS_v2
 
-        await aqFast.ProcessMultiAsync(req).ConfigureAwait(false);
+        await aqFast.ProcessMultiAsync(req, ct).ConfigureAwait(false);
 
         AQtable.VacuumDb(dbPath);
 
@@ -1570,29 +1546,17 @@ public sealed class DbUploadTask : IEngineTask
 
         // 1) validate
         if (!DbUploadModule.ValidateSourceDb(srcDbPath, out var vErr))
-        {
-            ctx.Log.Warn($"[DB] {vErr}");
-            return;
-        }
+            throw new InvalidOperationException($"DB upload: {vErr}");
 
-        // 2) init Drive service (ทำก่อน เพื่อถ้าพังจะจบไว)
-        DriveService service;
-        try
-        {
-            service = DbUploadModule.GetDriveServiceOrThrow();
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, $"[DB] drive init error: {ex.Message}");
-            return;
-        }
+        // 2) init Drive service (ทำก่อน เพื่อถ้าพังจะจบไว) — throws on failure
+        var service = DbUploadModule.GetDriveServiceOrThrow();
 
         // 3) snapshot + upload (retry 1 รอบทันที)
         var ok = await SnapshotThenUpload_WithOneImmediateRetryAsync(
             ctx, ct, service, srcDbPath, snapshotPath, DriveFolderId).ConfigureAwait(false);
 
         if (!ok)
-            ctx.Log.Warn("[DB] upload failed (after retry).");
+            throw new InvalidOperationException("DB upload failed (after retry).");
     }
 
     private static async Task<bool> SnapshotThenUpload_WithOneImmediateRetryAsync(
@@ -1727,39 +1691,22 @@ public sealed class DbDownloadTask : IEngineTask
         var backupDb = Path.Combine(baseDir, "data.db.bak");
         var tempDownload = Path.Combine(baseDir, $"{RemoteFileName}.download.tmp");
 
-        // 1) init Drive service
-        DriveService service;
-        try
-        {
-            service = DbUploadModule.GetDriveServiceOrThrow();
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, "[DB] drive init error");
-            return;
-        }
+        // 1) init Drive service — throws on failure
+        var service = DbUploadModule.GetDriveServiceOrThrow();
 
-        // 2) download remote file -> temp
-        try
-        {
-            if (File.Exists(tempDownload))
-                File.Delete(tempDownload);
+        // 2) download remote file -> temp (throws on failure)
+        if (File.Exists(tempDownload))
+            File.Delete(tempDownload);
 
-            await DriveSyncCli.DownloadFileFromGoogleDriveAsync(
-                service,
-                DriveFolderId,
-                RemoteFileName,
-                tempDownload,
-                ct
-            ).ConfigureAwait(false);
+        await DriveSyncCli.DownloadFileFromGoogleDriveAsync(
+            service,
+            DriveFolderId,
+            RemoteFileName,
+            tempDownload,
+            ct
+        ).ConfigureAwait(false);
 
-            ctx.Log.Info($"[DB] download temp complete | file={RemoteFileName}");
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, $"[DB] download error: {ex.Message}");
-            return;
-        }
+        ctx.Log.Info($"[DB] download temp complete | file={RemoteFileName}");
 
         // 3+4) pause scheduler, drain running tasks, clear pools, swap file, restore attributes
         // remember prior state: if the engine was already paused (e.g. sequential start), don't resume it here
@@ -1832,6 +1779,7 @@ public sealed class DbDownloadTask : IEngineTask
             catch (Exception ex)
             {
                 ctx.Log.Error(ex, $"[DB] swap error: {ex.Message}");
+                throw;
             }
             finally
             {
@@ -1883,18 +1831,8 @@ public sealed class MdbUploadTask : IEngineTask
         // =========================
         // STEP 1) Sync src -> media\data.mdb
         // =========================
-        string? syncMsg;
-        MdbReaderSafe.MdbSyncStatus st;
-
-        try
-        {
-            st = MdbReaderSafe.SyncMdbToMediaAtStartup(startupPath, configRel, out syncMsg);
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, "[MDB] Sync exception");
-            return;
-        }
+        // throws on sync exception
+        var st = MdbReaderSafe.SyncMdbToMediaAtStartup(startupPath, configRel, out var syncMsg);
 
         if (st == MdbReaderSafe.MdbSyncStatus.UpToDate)
         {
@@ -1903,61 +1841,32 @@ public sealed class MdbUploadTask : IEngineTask
         }
 
         if (st != MdbReaderSafe.MdbSyncStatus.Synced)
-        {
-            ctx.Log.Warn($"❌ Sync error: {syncMsg ?? "(no message)"} | cfg={configPath}");
-            return;
-        }
+            throw new InvalidOperationException($"MDB sync error: {syncMsg ?? "(no message)"} | cfg={configPath}");
 
         // =========================
         // STEP 1.5) Validate media\data.mdb exists
         // =========================
         if (!Directory.Exists(mediaDir))
-        {
-            ctx.Log.Warn($"❌ media folder missing ({mediaDir})");
-            return;
-        }
+            throw new DirectoryNotFoundException($"MDB media folder missing ({mediaDir})");
         if (!File.Exists(mdbPath))
-        {
-            ctx.Log.Warn($"❌ file missing after sync ({mdbPath})");
-            return;
-        }
+            throw new FileNotFoundException("MDB file missing after sync", mdbPath);
 
         // =========================
-        // STEP 2) Convert media\data.mdb -> media\chem.db  (atomic replace + retry)
+        // STEP 2) Convert media\data.mdb -> media\chem.db  (atomic replace + retry) — throws on failure
         // =========================
-        try
-        {
-            ctx.Log.Info($"[MDB] Convert start: {mdbPath} -> {chemDbPath}");
-            MdbReaderSafe.ConvertMediaMdbToChemDb(startupPath, ctx, ct);
-            ctx.Log.Info($"[MDB] Convert done: {chemDbPath}");
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, $"❌ Convert MDB->chem.db failed for '{mdbPath}': {ex.Message}");
-            return;
-        }
+        ctx.Log.Info($"[MDB] Convert start: {mdbPath} -> {chemDbPath}");
+        MdbReaderSafe.ConvertMediaMdbToChemDb(startupPath, ctx, ct);
+        ctx.Log.Info($"[MDB] Convert done: {chemDbPath}");
 
         chemDbPath = MdbReaderSafe.ResolveActiveChemDbPath(startupPath);
 
         if (!File.Exists(chemDbPath))
-        {
-            ctx.Log.Warn($"❌ Convert done but active chem db not found ({chemDbPath})");
-            return;
-        }
+            throw new FileNotFoundException("Convert done but active chem db not found", chemDbPath);
 
         // =========================
-        // STEP 3) init Drive service
+        // STEP 3) init Drive service — throws on failure
         // =========================
-        DriveService service;
-        try
-        {
-            service = GoogleDriveHelper.GetDriveServiceOrThrow();
-        }
-        catch (Exception ex)
-        {
-            ctx.Log.Error(ex, "[MDB] drive init error");
-            return;
-        }
+        var service = GoogleDriveHelper.GetDriveServiceOrThrow();
 
         // =========================
         // STEP 4) upload chem.db
@@ -1984,10 +1893,12 @@ public sealed class MdbUploadTask : IEngineTask
         catch (Google.GoogleApiException ex)
         {
             ctx.Log.Error(ex, $"🚨 Google API Error: {ex.Message}");
+            throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ctx.Log.Error(ex, $"❌ Upload chem.db error: {ex.Message}");
+            throw;
         }
     }
 }
@@ -2009,15 +1920,10 @@ public sealed class MdbDownloadTask : IEngineTask
     {
         var r = await ChemDownloadModule.RunAsync(ctx, ct).ConfigureAwait(false);
 
-        if (r.Ok)
-        {
-            if (r.Skipped) ctx.Log.Info(r.Message);
-            else ctx.Log.Info(r.Message);
-        }
-        else
-        {
-            ctx.Log.Warn(r.Message);
-        }
+        if (!r.Ok)
+            throw new InvalidOperationException(r.Message);
+
+        ctx.Log.Info(r.Message);
     }
 }
 
@@ -2148,6 +2054,10 @@ public sealed class AquadatPingTask : IEngineTask
 
         // 4) Register/heartbeat with BellBeast IotRoom
         await IotHeartbeatAsync(ctx, reachable, pingMs, pending, ct).ConfigureAwait(false);
+
+        // 5) report the ping result (stage + heartbeat above still ran)
+        if (!reachable)
+            throw new HttpRequestException($"Aquadat unreachable ({pingMs} ms) {AquadatPingUrl}");
     }
 
     private static async Task IotHeartbeatAsync(EngineContext ctx, bool reachable, int pingMs, int pending, CancellationToken ct)
@@ -3130,6 +3040,19 @@ public sealed class WebListener
                 return;
             }
 
+            // test mode: in-memory fake lab values (AlarmTestOverlay.cs) — LabVenture /config test panel
+            if (path == "/api/alarm/test/lab")
+            {
+                await AlarmTestHandlers.HandleAsync(hc, ct);
+                return;
+            }
+            // test mode: fake realtime values seen only by the alarm evaluator (e.g. CHEM1.cl_S3)
+            if (path == "/api/alarm/test/realtime")
+            {
+                await AlarmTestHandlers.HandleRealtimeAsync(hc, ct);
+                return;
+            }
+
             if (req.HttpMethod == "GET" && path == "/api/alarm/state")
             {
                 await MetricsSchemaHandlers.HandleStateAsync(hc, _ctx, ct);
@@ -3411,6 +3334,9 @@ public static class Program
 {
     public static async Task Main()
     {
+        // Machine may use the Thai Buddhist calendar (พ.ศ.) → force ค.ศ. for the whole process before anything formats a date
+        Uroboros.CalendarGuard.Ensure(Console.WriteLine);
+
         // Init stage from disk (persist across restarts)
         Uroboros.StageManager.Init(AppContext.BaseDirectory);
 
@@ -3458,6 +3384,7 @@ public static class Program
         reg.Register("Alarm.warmup", () => new AlarmWarmupTask());
         reg.Register("alarm.eval", () => new AlarmEvalTask());
         reg.Register("eventclass.sync", () => new EventClassSyncTask());
+        reg.Register(LabVentureDailyReportTask.TaskName, () => new LabVentureDailyReportTask());
         reg.Register(WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer));
 
         // NEW: config store/service
@@ -3487,10 +3414,11 @@ public static class Program
             ("DB_download.refresh", (Func<IEngineTask>)(() => new DbDownloadTask(gate, sched!)), 30000),
             ("MDB_download.refresh", () => new MdbDownloadTask(), 30000),
             ("LAB.import.daily", () => new LabImportTask(), 30000), // 24 ชม.
-            ("metric.history.sample", () => new MetricHistorySampleTask(), 30000), // snapshot metrics_current -> history.db ทุก 30s
+            ("metric.history.sample", () => new MetricHistorySampleTask(), 60000), // snapshot metrics_current -> history.db ทุก 60s (= alarm_rules mode.interval_sec)
             ("Alarm.warmup", () => new AlarmWarmupTask(), 30000),   // FSNL -> SYNC (alarm_mode)
-            ("alarm.eval", () => new AlarmEvalTask(), 30000),       // eval rules + publish level-based state
+            ("alarm.eval", () => new AlarmEvalTask(), 60000),       // eval rules + publish level-based state
             ("eventclass.sync", () => new EventClassSyncTask(), 120000), // pull Event Class จาก LabVenture
+            (LabVentureDailyReportTask.TaskName, () => new LabVentureDailyReportTask(), LabVentureDailyReportTask.DefaultIntervalMs), // β รายงานประจำวัน LabVenture: ตั้งแต่ 00:05 รันเมื่อ N-1 ยังไม่มีใน DB LabVenture (retry ทุก tick)
             (WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer), WayfarerConstants.DefaultIntervalMs)
         };
 

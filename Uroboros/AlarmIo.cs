@@ -28,7 +28,7 @@ namespace Uroboros
         private static DateTime _cfgStamp = DateTime.MinValue;
 
         public static readonly AlarmEvaluator Evaluator =
-            new(new SqliteAlarmDataSource(MetricsDb.DbPath, MetricHistoryStore.HistoryDbPath));
+            new(new OverlayAlarmDataSource(new SqliteAlarmDataSource(MetricsDb.DbPath, MetricHistoryStore.HistoryDbPath)));   // test-mode lab values (AlarmTestOverlay.cs)
 
         public static IReadOnlyList<AlarmItem> LastItems { get; private set; } = Array.Empty<AlarmItem>();
         public static DateTimeOffset? LastEvalAt { get; private set; }
@@ -91,6 +91,10 @@ namespace Uroboros
 
         public static IReadOnlyList<LabRule> LabRules()
             => Items.Select(e => e.ToLabRule()).Where(r => r != null).Select(r => r!).ToList();
+
+        /// <summary>Realtime Event Classes (source_metric "STREAM.param") as threshold rules, ids "ec:…".</summary>
+        public static IReadOnlyList<AlarmRule> RealtimeRules()
+            => Items.Select(e => e.ToRealtimeRule()).Where(r => r != null).Select(r => r!).ToList();
 
         /// <summary>Parse + store. Throws on invalid JSON so the previous cache is kept.</summary>
         public static int Update(string rawJson)
@@ -235,7 +239,8 @@ namespace Uroboros
             }, Opt);
 
         /// <summary>Level-based: always sends the full current state (mode + every active/just-cleared alarm).</summary>
-        public static async Task PublishAsync(ILogger log, CancellationToken ct)
+        /// <returns>false when the sink rejected / could not be reached.</returns>
+        public static async Task<bool> PublishAsync(ILogger log, CancellationToken ct)
         {
             await Gate.WaitAsync(ct).ConfigureAwait(false);
             try
@@ -247,11 +252,12 @@ namespace Uroboros
                 {
                     AlarmEngine.LastPublishResult = "dry-run";
                     log.Info($"[ALARM] DRYRUN payload: {json}");
-                    return;
+                    return true;
                 }
 
                 var ok = await Sink.SendAsync(json, log, ct).ConfigureAwait(false);
                 AlarmEngine.LastPublishResult = ok ? "ok" : "failed";
+                return ok;
             }
             finally { Gate.Release(); }
         }
@@ -286,8 +292,8 @@ namespace Uroboros
 
             ctx.Log.Info($"[WARMUP] mode={mode} ready={ready}/{total} sinceStart={(now - AlarmModeManager.StartedAt).TotalMinutes:F1}m");
 
-            if (changed)
-                await AlarmPublisher.PublishAsync(ctx.Log, ct).ConfigureAwait(false);
+            if (changed && !await AlarmPublisher.PublishAsync(ctx.Log, ct).ConfigureAwait(false))
+                throw new InvalidOperationException("alarm publish failed (sink unreachable or rejected).");
         }
     }
 
@@ -305,19 +311,21 @@ namespace Uroboros
         {
             var cfg = AlarmEngine.LoadRules(ctx.Log);
             var lab = EventClassCache.LabRules();
+            var rt = EventClassCache.RealtimeRules();
             var now = DateTimeOffset.UtcNow;
 
             IReadOnlyList<AlarmItem> items;
             lock (AlarmEngine.EvalLock)
             {
-                items = AlarmEngine.Evaluator.Evaluate(cfg, lab, AlarmModeManager.Current, now);
+                items = AlarmEngine.Evaluator.Evaluate(cfg, lab, AlarmModeManager.Current, now, rt);
                 AlarmEngine.SetLast(items, now);
             }
 
             var active = items.Count(i => i.Active);
-            ctx.Log.Info($"[ALARM] mode={AlarmModeManager.Name} rules={cfg.Rules.Count(r => r.Enabled)} lab={lab.Count} active={active} sent={items.Count}");
+            ctx.Log.Info($"[ALARM] mode={AlarmModeManager.Name} rules={cfg.Rules.Count(r => r.Enabled)} lab={lab.Count} ec_rt={rt.Count} active={active} sent={items.Count}");
 
-            await AlarmPublisher.PublishAsync(ctx.Log, ct).ConfigureAwait(false);
+            if (!await AlarmPublisher.PublishAsync(ctx.Log, ct).ConfigureAwait(false))
+                throw new InvalidOperationException("alarm publish failed (sink unreachable or rejected).");
         }
     }
 
@@ -346,8 +354,10 @@ namespace Uroboros
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // cache keeps the last good copy, but the run itself failed -> report fail
                 EventClassCache.LastError = ex.Message;
                 ctx.Log.Warn($"[EVENTCLASS] sync failed, using cached {EventClassCache.Items.Count} classes: {ex.Message}");
+                throw new InvalidOperationException($"eventclass sync failed (using cached {EventClassCache.Items.Count}): {ex.Message}", ex);
             }
         }
     }

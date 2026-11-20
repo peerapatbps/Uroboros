@@ -107,7 +107,68 @@ public sealed class SchedulerTests
         Assert.True(sched.TryEnqueue(task));
     }
 
+    // ── Outcome → health (admin page reads TaskHealthTracker) ─────
+
+    private static async Task<(Scheduler.RunOutcome Outcome, TaskHealthTracker.Health Health)> RunOnce(IEngineTask task)
+    {
+        var health = new TaskHealthTracker();
+        var sched = new Scheduler(MakeCtx(), 1, new StageGate(), health: health);
+        using var stop = new CancellationTokenSource();
+        var loop = sched.RunLoopAsync(stop.Token);
+        var outcome = await sched.RunNowAsync(task, TimeSpan.FromSeconds(10), CancellationToken.None);
+        stop.Cancel();
+        try { await loop; } catch (OperationCanceledException) { }
+        return (outcome, health.Get(task.Spec.Name));
+    }
+
+    [Fact]
+    public async Task SpecTimeout_RecordsFail()
+    {
+        var (outcome, h) = await RunOnce(new FuncTask("T", TimeSpan.FromMilliseconds(200),
+            ct => Task.Delay(Timeout.Infinite, ct)));
+
+        Assert.Equal("timeout", outcome.Status);
+        Assert.NotNull(h.LastFailAtUtc);
+        Assert.Contains("timeout", h.LastError);
+    }
+
+    [Fact]
+    public async Task InnerTimeout_NotOurCancel_RecordsFail()
+    {
+        // HttpClient.Timeout surfaces as TaskCanceledException while our token is not canceled
+        var (outcome, h) = await RunOnce(new FuncTask("T", TimeSpan.FromSeconds(5),
+            _ => throw new TaskCanceledException("HttpClient.Timeout of 20 seconds elapsing")));
+
+        Assert.Equal("fail", outcome.Status);
+        Assert.NotNull(h.LastFailAtUtc);
+    }
+
+    [Fact]
+    public async Task Throwing_RecordsFail_AndOk_RecordsOk()
+    {
+        var (failOutcome, fh) = await RunOnce(new FuncTask("F", null, _ => throw new InvalidOperationException("boom")));
+        Assert.Equal("fail", failOutcome.Status);
+        Assert.Equal("boom", fh.LastError);
+
+        var (okOutcome, oh) = await RunOnce(new FuncTask("O", null, _ => Task.CompletedTask));
+        Assert.Equal("ok", okOutcome.Status);
+        Assert.NotNull(oh.LastOkAtUtc);
+        Assert.Null(oh.LastFailAtUtc);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────
+
+    private sealed class FuncTask : IEngineTask
+    {
+        private readonly Func<CancellationToken, Task> _run;
+        public TaskSpec Spec { get; }
+        public FuncTask(string name, TimeSpan? timeout, Func<CancellationToken, Task> run)
+        {
+            _run = run;
+            Spec = new TaskSpec(Name: name, Group: "TEST", Timeout: timeout);
+        }
+        public Task ExecuteAsync(EngineContext ctx, CancellationToken ct) => _run(ct);
+    }
 
     private sealed class StubTask : IEngineTask
     {

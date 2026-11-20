@@ -109,9 +109,14 @@ namespace Uroboros
                 resp.EnsureSuccessStatusCode();
                 html = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return results; // empty
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // surface the network error so the task reports fail (not a silent empty result)
+                throw new HttpRequestException($"fetch failed {url}: {ex.Message}", ex);
             }
 
             if (string.IsNullOrWhiteSpace(html)) return results;
@@ -627,9 +632,14 @@ ON CONFLICT(source, key) DO UPDATE SET
                 if (string.IsNullOrWhiteSpace(jsonText)) return null;
                 return JsonDocument.Parse(jsonText);
             }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return null;
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // surface the network/parse error so callers (Branch.refresh) report fail
+                throw new HttpRequestException($"fetch failed {url}: {ex.Message}", ex);
             }
         }
 

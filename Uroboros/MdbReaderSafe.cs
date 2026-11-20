@@ -1096,28 +1096,40 @@ CREATE INDEX IF NOT EXISTS IX_WDATA_COMPANY  ON WDATA(COMPANY);
             else
                 driveLocal = Convert.ToDateTime(mt).ToLocalTime();
 
-            var driveHHmm = driveLocal.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var stamp = driveLocal.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
 
-            var iniRaw = File.Exists(cfgPath)
-                ? (IniUtf8BomHelper.ReadIniValueUtf8Bom(cfgPath, settings.IniSection, settings.IniKey_DownloadTs, "") ?? "").Trim()
-                : "";
-
-            string iniHHmm = "";
-            if (!string.IsNullOrWhiteSpace(iniRaw) &&
-                DateTime.TryParse(iniRaw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var iniDt))
+            // Skip decision is based on the snapshot files we own (media\chem_<stamp>.db + chem.current.txt),
+            // NOT on config.ini: other programs (legacy VB app) write download_mdb_timestamp into the same
+            // ini, and the old HH:mm-only compare ignored the date.
+            switch (CheckLocalSnapshot(startupPath, stamp))
             {
-                iniHHmm = iniDt.ToString("HH:mm", CultureInfo.InvariantCulture);
-            }
+                case LocalSnapshotState.Active:
+                    return new Result(true, true, $"✅ Skip download (snapshot active) | chem_{stamp}.db");
 
-            if (!string.IsNullOrWhiteSpace(iniHHmm) &&
-                string.Equals(iniHHmm, driveHHmm, StringComparison.Ordinal))
-            {
-                return new Result(true, true, $"✅ Skip download (HH:mm เท่ากัน) | ini={iniHHmm} drive={driveHHmm}");
+                case LocalSnapshotState.PresentNotActive:
+                    try
+                    {
+                        var existing = Path.Combine(mediaDir, SnapshotFileName(stamp));
+                        var activated = MdbReaderSafe.ActivateChemSnapshotFromFile(
+                            startupPath: startupPath,
+                            sourceDbFile: existing,
+                            snapshotStamp: stamp,
+                            ctx: ctx,
+                            keep: 5);
+                        return new Result(true, false, $"🔁 Re-activated existing snapshot (no download): {Path.GetFileName(activated)}");
+                    }
+                    catch (Exception ex)
+                    {
+                        // existing file is unusable -> fall through to a fresh download
+                        ctx.Log.Warn($"[CHEM DL] Existing snapshot unusable, re-downloading: {ex.Message}");
+                        TryDelete(Path.Combine(mediaDir, SnapshotFileName(stamp)));
+                    }
+                    break;
             }
 
             try
             {
-                ctx.Log.Info($"[CHEM DL] Download start: {settings.RemoteName} | ini={iniHHmm} drive={driveHHmm}");
+                ctx.Log.Info($"[CHEM DL] Download start: {settings.RemoteName} | active={Path.GetFileName(MdbReaderSafe.ResolveActiveChemDbPath(startupPath))} drive={stamp}");
 
                 TryDelete(tempDownload);
                 TryDelete(localBak);
@@ -1149,8 +1161,7 @@ CREATE INDEX IF NOT EXISTS IX_WDATA_COMPANY  ON WDATA(COMPANY);
             string newDbFileName;
             try
             {
-                var stamp = driveLocal.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-                newDbFileName = "chem_" + stamp + ".db";
+                newDbFileName = SnapshotFileName(stamp);
 
                 var activatedPath = MdbReaderSafe.ActivateChemSnapshotFromFile(
                     startupPath: startupPath,
@@ -1193,7 +1204,31 @@ CREATE INDEX IF NOT EXISTS IX_WDATA_COMPANY  ON WDATA(COMPANY);
             }
 
             return new Result(true, false,
-                $"⬇️ Download done: {settings.RemoteName} -> active snapshot {newDbFileName} | ini={iniHHmm} drive={driveHHmm}");
+                $"⬇️ Download done: {settings.RemoteName} -> active snapshot {newDbFileName} | drive={stamp}");
+        }
+
+        internal enum LocalSnapshotState { Missing, PresentNotActive, Active }
+
+        internal static string SnapshotFileName(string stamp) => "chem_" + stamp + ".db";
+
+        /// <summary>
+        /// Is the Drive revision identified by <paramref name="stamp"/> (yyyyMMdd_HHmmss of Drive modifiedTime)
+        /// already on disk / already the active chem snapshot?
+        /// </summary>
+        internal static LocalSnapshotState CheckLocalSnapshot(string startupPath, string stamp)
+        {
+            var mediaDir = Path.Combine(startupPath, MdbReaderSafe.MediaFolderName);
+            var fileName = SnapshotFileName(stamp);
+            var full = Path.Combine(mediaDir, fileName);
+
+            var fi = new FileInfo(full);
+            if (!fi.Exists || fi.Length <= 0)
+                return LocalSnapshotState.Missing;
+
+            var active = Path.GetFileName(MdbReaderSafe.ResolveActiveChemDbPath(startupPath));
+            return string.Equals(active, fileName, StringComparison.OrdinalIgnoreCase)
+                ? LocalSnapshotState.Active
+                : LocalSnapshotState.PresentNotActive;
         }
 
         private static async Task<Google.Apis.Drive.v3.Data.File> FindFileByNameAsync(

@@ -1611,7 +1611,7 @@ namespace Uroboros
                 if (string.IsNullOrWhiteSpace(ts))
                     ts = req.Headers["X-LabVenture-Ts"] is { Length: > 0 } ht
                         ? ht
-                        : DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+07:00'");
+                        : DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+07:00'", System.Globalization.CultureInfo.InvariantCulture);
 
                 var sub = path.Length > Prefix.Length ? path[Prefix.Length..] : "/";
                 var chemDb = MdbReaderSafe.ResolveActiveChemDbPath(AppContext.BaseDirectory);

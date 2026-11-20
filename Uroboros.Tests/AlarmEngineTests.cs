@@ -48,20 +48,27 @@ public sealed class AlarmEngineTests
 
     // --------------------------------------------------------- anomaly math
 
+    // baseline of 30 samples alternating mean±s -> population σ = s exactly
+    private static List<double> Wiggle(double mean, double s, int n = 30)
+        => Enumerable.Range(0, n).Select(i => i % 2 == 0 ? mean - s : mean + s).ToList();
+
     [Fact]
-    public void Step_Gives_High_Z_At_First_Sample()
+    public void Latest_Is_Excluded_From_Baseline_So_Z_Is_Not_Capped()
     {
-        var w = Enumerable.Repeat(100.0, 29).Append(87.5).ToList();
-        var r = AnomalyMath.Evaluate(w, sigmaFloor: 0.0001);
-        Assert.InRange(r.Z, -5.5, -5.3); // sqrt(n-1) = 5.385
+        // old formula (latest inside the window) capped |z| at (n-1)/√n ≈ 5.29 for n=30
+        var r = AnomalyMath.Evaluate(Wiggle(100, 1), 80, sigmaFloor: 0);
+        Assert.Equal(100, r.Mean, 9);
+        Assert.Equal(1, r.Sigma, 9);
+        Assert.Equal(-20, r.Z, 9);
+        Assert.Equal(80, r.Latest);
     }
 
     [Fact]
     public void Linear_Ramp_Stays_Under_K2()
     {
         var w = Enumerable.Range(0, 30).Select(i => 100.0 + i * 3).ToList();
-        var r = AnomalyMath.Evaluate(w, 0.0001);
-        Assert.InRange(r.Z, 1.6, 1.75); // ~ sqrt(3(n-1)/(n+1)) = 1.675
+        var r = AnomalyMath.Evaluate(w, 100.0 + 30 * 3, 0.0001);
+        Assert.InRange(r.Z, 1.75, 1.83); // (n+1)/2 / sqrt((n²-1)/12) = 1.791
         Assert.True(Math.Abs(r.Z) < 2.0);
     }
 
@@ -69,28 +76,53 @@ public sealed class AlarmEngineTests
     public void Flat_Signal_With_Floor_Is_Not_Anomalous()
     {
         var w = Enumerable.Repeat(0.0, 30).ToList();
-        Assert.Equal(0, AnomalyMath.Evaluate(w, 50).Z);
+        Assert.Equal(0, AnomalyMath.Evaluate(w, 0, 50).Z);
 
         // tiny wiggle on a flat zero signal must not blow z up thanks to the floor
-        w[29] = 1.0;
-        Assert.True(Math.Abs(AnomalyMath.Evaluate(w, 50).Z) < 0.1);
+        Assert.True(Math.Abs(AnomalyMath.Evaluate(w, 1.0, 50).Z) < 0.1);
     }
 
     [Fact]
-    public void Step_Alarm_Lasts_About_Six_Samples_Then_Window_Absorbs_It()
+    public void PctFloor_Widens_The_Band_On_A_Quiet_Signal()
     {
-        // 30 samples at 100, then the value drops to 87.5 and stays there
-        var win = new List<double>(Enumerable.Repeat(100.0, 30));
+        // quiet flow: mean 15000, σ 35. k=3, pct_floor 3% -> band ±450 (not ±105 from 3σ)
+        var quiet = Wiggle(15000, 35);
+        var small = AnomalyMath.Evaluate(quiet, 15300, sigmaFloor: 50, pctFloor: 3, k: 3);
+        Assert.Equal(150, small.EffSigma, 9);            // 3% × 15000 / 3
+        Assert.Equal(2, small.Z, 9);                     // +300 is only 2 of the 3 "effective σ" -> no alarm
+        Assert.True(Math.Abs(small.Z) < 3);
+
+        var big = AnomalyMath.Evaluate(quiet, 14400, 50, 3, 3);
+        Assert.True(big.Z <= -3);                        // -600 > 450 -> alarm
+
+        // without pct_floor the same +300 would be 6σ
+        Assert.True(AnomalyMath.Evaluate(quiet, 15300, 50).Z >= 3);
+    }
+
+    [Fact]
+    public void PctFloor_Does_Not_Narrow_A_Busy_Signal()
+    {
+        // busy flow: σ 300 > 3%·15000/3 = 150 -> real σ wins
+        var r = AnomalyMath.Evaluate(Wiggle(15000, 300), 15900, 50, 3, 3);
+        Assert.Equal(300, r.EffSigma, 9);
+        Assert.Equal(3, r.Z, 9);
+    }
+
+    [Fact]
+    public void Step_Alarm_Lasts_About_Seven_Samples_Then_Baseline_Absorbs_It()
+    {
+        // 31 samples at 100, then the value drops to 87.5 and stays there
+        var hist = new List<double>(Enumerable.Repeat(100.0, 31));
         var alarmed = 0;
         for (var i = 0; i < 20; i++)
         {
-            win.RemoveAt(0);
-            win.Add(87.5);
-            var z = AnomalyMath.Evaluate(win, 0.0001).Z;
+            hist.RemoveAt(0);
+            hist.Add(87.5);
+            var z = AnomalyMath.Evaluate(hist.Take(30).ToList(), hist[30], 0.0001).Z;
             if (Math.Abs(z) >= 2.0) alarmed++; else break;
         }
-        Assert.InRange(alarmed, 5, 7);                  // ~3 minutes @30s (k=2)
-        Assert.True(alarmed <= 15);                     // hard ceiling = half the window = 7.5 min
+        Assert.InRange(alarmed, 6, 8);                  // p=(j-1)/30 ≤ 0.2 -> 7 samples ≈ 7 min @60s (k=2)
+        Assert.True(alarmed <= 15);
     }
 
     [Theory]
@@ -408,8 +440,8 @@ public sealed class AlarmEngineTests
         Assert.All(cfg.Rules.Where(r => r.Type == "anomaly"), r =>
         {
             Assert.True(r.Window >= 10);
-            Assert.True(r.K > 1.73, "k must stay above ~sqrt(3) or a linear ramp (startup) will alarm");
+            Assert.True(r.K > 1.8, "k must stay above ~1.79 or a linear ramp (startup) will alarm");
         });
-        Assert.Equal(30, cfg.Mode.IntervalSec);                                               // matches metric.history.sample
+        Assert.Equal(60, cfg.Mode.IntervalSec);                                               // matches metric.history.sample
     }
 }

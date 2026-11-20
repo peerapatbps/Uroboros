@@ -117,7 +117,7 @@ public sealed class AlarmMonitorTests
         var cfg = Cfg();
 
         var row = ev.Monitor(cfg, AlarmMode.SYNC, T0)[0];
-        Assert.InRange(row.Z!.Value, 1.6, 1.75);
+        Assert.InRange(row.Z!.Value, 1.75, 1.83);   // baseline excludes latest -> 1.791
         Assert.Equal("near", row.Status);            // |z| >= 0.75k, below k
         Assert.False(row.Active);
     }
@@ -153,11 +153,12 @@ public sealed class AlarmMonitorTests
         Assert.True(string.CompareOrdinal(pts[0].Ts, pts[3].Ts) < 0);
 
         var last = pts[^1];
-        var expected = AnomalyMath.Evaluate(new[] { 2.0, 4.0, 10.0 }, 0.001);
+        var expected = AnomalyMath.Evaluate(new[] { 2.0, 2.0, 4.0 }, 10.0, 0.001, 0, 2.0);   // baseline = 3 samples before
         Assert.Equal(expected.Z, last.Z!.Value, 9);
         Assert.Equal(expected.Mean, last.Mean!.Value, 9);
-        Assert.Equal(expected.Mean + 2.0 * expected.Sigma, last.Upper!.Value, 9);
-        Assert.Equal(expected.Mean - 2.0 * expected.Sigma, last.Lower!.Value, 9);
+        Assert.Equal(expected.Mean + 2.0 * expected.EffSigma, last.Upper!.Value, 9);
+        Assert.Equal(expected.Mean - 2.0 * expected.EffSigma, last.Lower!.Value, 9);
+        Assert.Null(pts[0].Z);                                                               // asc[2] has only 2 earlier samples
     }
 
     [Fact]
@@ -173,9 +174,9 @@ public sealed class AlarmMonitorTests
     [Fact]
     public void HistorySeries_Warms_Window_So_Every_Returned_Point_Has_Z()
     {
-        // caller asks n=5 and fetches n + window - 1 rows -> all 5 returned points carry z
+        // caller asks n=5 and fetches n + window rows -> all 5 returned points carry z
         const int window = 4, n = 5;
-        var rows = Hist(T0, Enumerable.Range(0, n + window - 1).Select(i => 100.0 + (i % 3)).ToList());
+        var rows = Hist(T0, Enumerable.Range(0, n + window).Select(i => 100.0 + (i % 3)).ToList());
         var pts = HistorySeries.Build(rows, n, window, 0.01, 2.0);
 
         Assert.Equal(n, pts.Count);
