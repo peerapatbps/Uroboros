@@ -1,7 +1,10 @@
 # Aquadat2 — AD (ADFS SAML) login flow, HTTP only
 
 Probed 2026-11-20 against PROD (`VITE_VERSION` 0.0.1.1989-217b14f, 19/11/2026). Branch: `Ruby`.
-Steps 1–3 were verified with real requests. Steps 4–6 are read from the SPA bundle and have **not** been run yet, because they need AD credentials.
+**All 6 steps VERIFIED end to end** with account `water.mwa\00102616` (exit 0).
+Key correction from the first pass: the ACS does NOT redirect with `?token=`; it returns
+`200` + `Set-Cookie: AuthCookie` and the one-time token is embedded in the `200` body.
+Username MUST be domain-qualified (`water.mwa\00102616`); bare `00102616` is rejected by ADFS.
 
 ## Architecture
 - `https://aquadat2.mwa.co.th` is a React/Vite SPA (antd). Runtime config is in `/env-config.js` (`window._env_`).
@@ -22,10 +25,17 @@ Steps 1–3 were verified with real requests. Steps 4–6 are read from the SPA 
    - Expected on success: a 200 page with an auto-submit `<form action="https://aquadat2.mwa.co.th/Saml2/Acs">` containing hidden `SAMLResponse` and `RelayState`. *(TBD: verify. ADFS may first 302 to itself with MSISAuth cookies, so follow redirects with the cookie jar.)*
    - Expected on failure: the same login form comes back with `#errorText`.
 4. **POST `/Saml2/Acs`** with `SAMLResponse` and `RelayState`, plus the `Saml2.<RelayState>` cookie from step 1.
-   - Expected: a redirect to the SPA route **`/adfs_bypasstoken?token=<one-time token>`**. *(TBD: confirm the exact Location and whether `VITE_LANDING_PAGE_FOR_ADFS` changes it. It is empty in PROD.)*
+   - **VERIFIED:** returns `200` (NOT a redirect) + `Set-Cookie: AuthCookie`. The one-time token (`eyJ...`, ~220 chars, a JWT) is embedded in the `200` HTML body (client-side redirect to `/adfs_bypasstoken?token=...`). Parse it out of the body — do not expect a Location header. `VITE_LANDING_PAGE_FOR_ADFS` is empty in PROD and does not change this.
+   - The ACS absolute URL from the SAMLResponse form is `https://aquadat2.mwa.co.th:443/Saml2/Acs`.
 5. **POST `/api/Authen/Saml/loginbypass`** with JSON `{"token":"<token from step 4>"}`.
-   - Response `{success, data:{token, refreshToken, autoLogoutTime, appMenu, ...}}`. `data.token` is the access token.
-6. Call the APIs with **`Authorization: Bearer <data.token>`** (axios interceptor).
+   - **VERIFIED:** `200`. Response is `{ data: {...} }`. `data` keys observed:
+     `userId, title, firstName, lastName, fullName, email, isActive, isForceChangePassword,
+     loginAttemptCount, lastLogin, lastChangePassword, position, positionName, organizationId,
+     organizationName, otherEmail, telPhoneNo, mobileNo, token, tokenFull, refreshToken,
+     tokenExpire, tokenTimeoutMins, appMenu, plantId, appUserRoles, adFlag, homeProgram,
+     userProfile, userType, vendorId, vendorName, pwdActivateDate, pwdExpireDate, isPasswordExpired`.
+   - `data.token` = access JWT (~512 chars). `data.refreshToken` (~88 chars, base64). TTL is in `data.tokenExpire` / `data.tokenTimeoutMins` (no need to decode the JWT). `adFlag` marks it an AD session.
+6. **VERIFIED:** call APIs with **`Authorization: Bearer <data.token>`**. Note: `/api/Authen/getAppModule` is a **POST** (GET → `405`). Most `/api/Authen/*` calls are POST per the SPA's axios wrapper.
 
 ## Token lifecycle (from bundle)
 - On 401 with `messageCode` 401/402/407: `POST /api/Authen/verify-refresh-token {token: refreshToken}` returns `data.{token, refreshToken}`. If the new refreshToken is missing, keep the old one.
@@ -59,8 +69,15 @@ Behaviour:
 - **Password rotation (ported from AquadatFast):** tries the stored password first, then the closed set `11111111..99999999`. On the first success it writes the working USERNAME/PASSWORD back to the ini (store-and-update). It is a CLOSED candidate list, not an open brute force.
 - **AD lockout caution:** aquadat2 is ADFS/Active-Directory backed (unlike the old aquadat API), so each failed attempt counts toward AD account lockout. Guards: `AQ2_MAX_TRIES` caps attempts, `AQ2_TRY_DELAY_MS` (default 1500) spaces them. If none of the stored/rotation values work, it stops without exhausting more — set the real password in the ini so attempt #1 succeeds and no failures accrue.
 
+## Confirmed gotchas for the real collector
+- **Username must be `water.mwa\00102616`** (domain-qualified). Bare SAM account is rejected.
+- **The current password is NOT in the `1111_1111..9999_9999` set** — it is a normal AD password. The ported rotation candidates are effectively dead weight for aquadat2; the stored password should just be the real one. Keep `AQ2_MAX_TRIES=1` so a wrong password does not iterate into AD lockout.
+- Token is in the **ACS 200 body**, not a redirect.
+- `/api/Authen/*` endpoints are **POST**.
+
 ## Next
-- [ ] Run `--probe-aq2` with real credentials and fill in the TBDs above (steps 3–6).
-- [ ] Capture the shape of `data` from loginbypass and the token TTL (decode the JWT `exp`).
-- [ ] Map the data endpoints Uroboros needs (equivalents of the current `AquadatFast` reads) under `/aquadatdata` and `/apidata`.
-- [ ] Decide whether the real collector reuses this candidate/rotation logic or just a single known password.
+- [x] Run `--probe-aq2` with real credentials — all 6 steps pass (exit 0).
+- [x] Capture `data` shape and TTL fields (`tokenExpire`, `tokenTimeoutMins`).
+- [ ] Map the data endpoints Uroboros needs (equivalents of the current `AquadatFast` reads) under `/aquadatdata` and `/apidata`, called with the Bearer token.
+- [ ] Decide collector credential model: single real password in ini (recommended) vs. the rotation candidates (not useful here — real password is not all-same-digit).
+- [ ] Wire refresh-token handling (`POST /api/Authen/verify-refresh-token`) for long runs.

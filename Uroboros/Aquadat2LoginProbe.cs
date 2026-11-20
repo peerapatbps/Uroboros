@@ -140,18 +140,23 @@ namespace Uroboros
                 using var acsForm = new FormUrlEncodedContent(acsFields);
                 var acsResp = await goodClient.PostAsync(AbsUrl(acsUrl, baseUrl), acsForm, ct).ConfigureAwait(false);
                 LogResp(acsResp);
+                var acsBody = await acsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 var bypassUrl = acsResp.Headers.Location?.ToString();
                 Console.WriteLine($"  -> Location: {Trim(bypassUrl ?? "(none)", 160)}");
 
-                // ---- Step 5: exchange one-time token via loginbypass ----
-                var token = ExtractQueryParam(bypassUrl, "token");
+                // ---- Step 5: find the one-time token ----
+                // The SP may return it (a) in the redirect Location, or (b) embedded in the
+                // 200 ACS body as a client-side redirect to /adfs_bypasstoken?token=...
+                var token = ExtractQueryParam(bypassUrl, "token") ?? ExtractTokenFromBody(acsBody);
                 if (string.IsNullOrWhiteSpace(token))
                 {
-                    Console.WriteLine("  ! ACS redirect did not carry ?token=... — inspect the Location above.");
-                    Console.WriteLine("    (SP may have set a session cookie instead; check Set-Cookie.)");
+                    Console.WriteLine("  ! no ?token= in redirect nor body. ACS body snippet:");
+                    DumpSnippet(acsBody);
+                    Console.WriteLine("    (SP set AuthCookie — the SPA may read the token from the body JS; inspect above.)");
                     PersistIfChanged(ini, iniUser, iniPass, user, goodPass);
                     return 7;
                 }
+                Console.WriteLine($"  token found: {Mask(token)}");
 
                 Console.WriteLine();
                 Console.WriteLine("[5] POST /api/Authen/Saml/loginbypass { token }");
@@ -178,8 +183,11 @@ namespace Uroboros
 
                 // ---- Step 6: smoke test the bearer token ----
                 Console.WriteLine();
-                Console.WriteLine("[6] GET /api/Authen/getAppModule with Bearer token");
-                using var moduleReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/Authen/getAppModule");
+                Console.WriteLine("[6] POST /api/Authen/getAppModule with Bearer token");
+                using var moduleReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/Authen/getAppModule")
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json")
+                };
                 moduleReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", access);
                 var moduleResp = await goodClient.SendAsync(moduleReq, ct).ConfigureAwait(false);
                 LogResp(moduleResp);
@@ -425,6 +433,22 @@ namespace Uroboros
         {
             var m = Regex.Match(html, @"id=[""']errorText[""'][^>]*>([^<]*)<", RegexOptions.IgnoreCase);
             return m.Success ? m.Groups[1].Value.Trim() : "(no #errorText)";
+        }
+
+        private static readonly Regex RxBypassToken = new(
+            @"adfs_bypasstoken[^""'<>\s]*[?&]token=([^""'&<>\s\\]+)", RegexOptions.IgnoreCase);
+        private static readonly Regex RxAnyToken = new(
+            @"[?&]token=([^""'&<>\s\\]+)", RegexOptions.IgnoreCase);
+
+        /// <summary>Pull the one-time token out of a 200 ACS body (JS/meta client-side redirect).</summary>
+        private static string? ExtractTokenFromBody(string body)
+        {
+            if (string.IsNullOrEmpty(body)) return null;
+            var m = RxBypassToken.Match(body);
+            if (m.Success) return WebUtility.HtmlDecode(Uri.UnescapeDataString(m.Groups[1].Value));
+            m = RxAnyToken.Match(body);
+            if (m.Success) return WebUtility.HtmlDecode(Uri.UnescapeDataString(m.Groups[1].Value));
+            return null;
         }
 
         private static string? ExtractQueryParam(string? url, string key)
