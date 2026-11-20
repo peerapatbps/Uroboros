@@ -111,7 +111,13 @@ PlantCode→PlantId sanity check (matches old `GetPlantCode`): BK=1, MS=2 (first
 
 ---
 
-## OPEN QUESTION (blocks the collector, Step 4): tagId path ↔ ConfigParamId
+## ~~OPEN QUESTION~~ — RESOLVED in Step 4 (see [00_handoff_step4.md](00_handoff_step4.md) §1)
+> **Resolution (verified live 2026-11-20):** path-decoding does NOT work (exact matches = 0 against every
+> master column). The mapping is `tagId path → PGenRawdataTagList.id → ConfigParamId` — the tag catalogue's
+> `id` field **is** the ConfigParamId (97.9% of plant-1 tags; 99.0% of sampled raw rows resolve).
+> Option (3)/(4) below were not needed. The original analysis is kept for the record:
+
+## OPEN QUESTION (original — now resolved): tagId path ↔ ConfigParamId
 Raw rows are keyed by **`tagId` (a path like `/Bangkhen/Redundant/DP1D...`)**, but every master table
 (and the old `data.db`) is keyed by **numeric ConfigParamId**. No probed endpoint exposes a
 `tagId → ConfigParamId` (or `→ EquipmentId/ParamId`) mapping. Options to resolve before building the collector:

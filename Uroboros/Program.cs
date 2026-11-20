@@ -2153,6 +2153,14 @@ public sealed class AquadatPingTask : IEngineTask
     // Sync stage-0 pending records (synced=0) back to Aquadat
     private static async Task SyncPendingAsync(EngineContext ctx, CancellationToken ct)
     {
+        // aquadat2 (ADFS SAML + REST) write path — opt in with AQ2_WRITE=1. Default stays the
+        // old aquadat GraphQL path below until the cutover is signed off.
+        if (string.Equals(Environment.GetEnvironmentVariable("AQ2_WRITE"), "1", StringComparison.Ordinal))
+        {
+            await SyncPendingAquadat2Async(ctx, ct).ConfigureAwait(false);
+            return;
+        }
+
         ctx.Log.Info("[SYNC] Starting pending records sync to Aquadat");
         try
         {
@@ -2210,6 +2218,62 @@ public sealed class AquadatPingTask : IEngineTask
         catch (Exception ex)
         {
             ctx.Log.Error(ex, "[SYNC] Unexpected error, staying stage 2");
+        }
+    }
+
+    // aquadat2 variant of SyncPendingAsync: ADFS SAML login once, REST POST PTransJsonUpdate.
+    // Same stage machine and batching as the old path; refresh-token handled inside the session.
+    private static async Task SyncPendingAquadat2Async(EngineContext ctx, CancellationToken ct)
+    {
+        ctx.Log.Info("[SYNC/AQ2] Starting pending records sync to aquadat2 (REST)");
+        try
+        {
+            var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
+
+            var earlyCount = await AQtable.CountPendingAsync(dbPath).ConfigureAwait(false);
+            if (earlyCount == 0)
+            {
+                ctx.Log.Info("[SYNC/AQ2] No pending records → stage 1 (skipped login)");
+                StageManager.SetStage(1);
+                return;
+            }
+
+            using var session = await Uroboros.Aquadat2Session.OpenAsync(
+                log: m => ctx.Log.Info(m), ct: ct).ConfigureAwait(false);
+            if (session is null)
+            {
+                ctx.Log.Error(new InvalidOperationException("aquadat2 login failed"), "[SYNC/AQ2] Login failed, staying stage 2");
+                return;
+            }
+
+            int batchSize = 100;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var rows = await AQtable.ReadPendingBatchAllTablesAsync(dbPath, batchSize, ct).ConfigureAwait(false);
+                if (rows.Count == 0)
+                {
+                    ctx.Log.Info("[SYNC/AQ2] All pending records synced → stage 1");
+                    StageManager.SetStage(1);
+                    return;
+                }
+                try
+                {
+                    await Uroboros.Aquadat2WriteCollector.WritePendingAsync(session, rows, ct).ConfigureAwait(false);
+                    await AQtable.MarkSyncedAllTablesAsync(dbPath, rows, ct).ConfigureAwait(false);
+                    ctx.Log.Info($"[SYNC/AQ2] Synced {rows.Count} records");
+                }
+                catch (Exception ex)
+                {
+                    ctx.Log.Error(ex, "[SYNC/AQ2] Batch write failed, will retry next ping cycle");
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ctx.Log.Error(ex, "[SYNC/AQ2] Unexpected error, staying stage 2");
         }
     }
 }
@@ -3346,6 +3410,27 @@ public static class Program
                 string.Equals(a, "--probe-aq2-data", StringComparison.OrdinalIgnoreCase)))
         {
             Environment.ExitCode = await Uroboros.Aquadat2DataProbe.RunAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-resolve", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2ReadCollector.RunResolveProbeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-collect", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2ReadCollector.RunCollectProbeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-ingest", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2ReadCollector.RunIngestProbeAsync().ConfigureAwait(false);
             return;
         }
 

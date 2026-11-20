@@ -21,6 +21,11 @@ Properties/PublishProfiles/*.pubxml.user
 
 token.json
 credentials.json
+
+# Aquadat2 holds a real AD service-account password — never commit it
+media/aquadat2.ini
+**/media/aquadat2.ini
+*.ini
 *.tmp
 *.zip
 publish/

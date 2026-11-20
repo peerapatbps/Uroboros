@@ -230,6 +230,18 @@ namespace Uroboros
         public static async Task<(HttpClient? client, string? token)> LoginAsync(
             string? baseUrlOverride = null, CancellationToken ct = default)
         {
+            var (client, token, _) = await LoginWithRefreshAsync(baseUrlOverride, ct).ConfigureAwait(false);
+            return (client, token);
+        }
+
+        /// <summary>
+        /// Same as <see cref="LoginAsync"/> but also returns the embedded refresh token so long-running
+        /// collectors can call POST /api/Authen/verify-refresh-token when the 12 h access token expires.
+        /// Caller owns and must dispose the client. Returns (null, null, null) on failure.
+        /// </summary>
+        public static async Task<(HttpClient? client, string? token, string? refreshToken)> LoginWithRefreshAsync(
+            string? baseUrlOverride = null, CancellationToken ct = default)
+        {
             var baseUrl = (baseUrlOverride
                            ?? Environment.GetEnvironmentVariable("AQ2_BASE")
                            ?? DefaultBase).TrimEnd('/');
@@ -239,7 +251,7 @@ namespace Uroboros
             if (string.IsNullOrWhiteSpace(user)) user = ini.Read(IniSection, IniKeyUser, "");
             var startPass = Environment.GetEnvironmentVariable("AQ2_PASS");
             if (string.IsNullOrWhiteSpace(startPass)) startPass = ini.Read(IniSection, IniKeyPass, "");
-            if (string.IsNullOrWhiteSpace(user)) return (null, null);
+            if (string.IsNullOrWhiteSpace(user)) return (null, null, null);
 
             var candidates = BuildCandidates(startPass);
             int maxTries = ReadIntEnv("AQ2_MAX_TRIES", candidates.Count);
@@ -258,12 +270,12 @@ namespace Uroboros
                 if (i + 1 < candidates.Count && delayMs > 0)
                     await Task.Delay(delayMs, ct).ConfigureAwait(false);
             }
-            if (goodClient is null || goodHtml is null) return (null, null);
+            if (goodClient is null || goodHtml is null) return (null, null, null);
 
             try
             {
                 if (!TryParseSamlResponseForm(goodHtml, out var acsUrl, out var samlResponse, out var relayState))
-                { goodClient.Dispose(); return (null, null); }
+                { goodClient.Dispose(); return (null, null, null); }
 
                 var acsFields = new Dictionary<string, string> { ["SAMLResponse"] = samlResponse };
                 if (!string.IsNullOrEmpty(relayState)) acsFields["RelayState"] = relayState;
@@ -272,22 +284,22 @@ namespace Uroboros
                 var acsBody = await acsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 var bypassUrl = acsResp.Headers.Location?.ToString();
                 var token = ExtractQueryParam(bypassUrl, "token") ?? ExtractTokenFromBody(acsBody);
-                if (string.IsNullOrWhiteSpace(token)) { goodClient.Dispose(); return (null, null); }
+                if (string.IsNullOrWhiteSpace(token)) { goodClient.Dispose(); return (null, null, null); }
 
                 var bypassBody = new StringContent(
                     JsonSerializer.Serialize(new { token }), Encoding.UTF8, "application/json");
                 var bypassResp = await goodClient.PostAsync(
                     $"{baseUrl}/api/Authen/Saml/loginbypass", bypassBody, ct).ConfigureAwait(false);
                 var bypassJson = await bypassResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var access = ReadLoginResult(bypassJson, out _, out _, out _);
-                if (string.IsNullOrWhiteSpace(access)) { goodClient.Dispose(); return (null, null); }
+                var access = ReadLoginResult(bypassJson, out var refreshToken, out _, out _);
+                if (string.IsNullOrWhiteSpace(access)) { goodClient.Dispose(); return (null, null, null); }
 
-                return (goodClient, access);
+                return (goodClient, access, refreshToken);
             }
             catch
             {
                 goodClient.Dispose();
-                return (null, null);
+                return (null, null, null);
             }
         }
 

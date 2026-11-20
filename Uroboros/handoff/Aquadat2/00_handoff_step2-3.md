@@ -133,14 +133,15 @@ minimal change; the real work is (a) swapping GraphQL→REST transport, (b) the 
 ## 6. State & next steps
 - Verified/live: Step 1 login, Step 2 reads, Step 3 write (incl. a real PROD write of configparam_id=1,
   value=3, 08:00, rws — revert in-app if that test value is unwanted).
-- Not started: the production collectors.
-- [ ] Step 4a (read): resolve `tagId↔ConfigParamId`; decide `data.db` series key; build the read collector
-      (cache master CSVs → `aqtable.db`; page `PDim01RawDataList` per plant/station per logical day →
-      `narrow_v2`/`FWS_v2`, mirroring `AquadatFast`).
-- [ ] Step 4b (write): port `AquadatFast.AQtable.WritePendingToAquadatAsync` to the REST endpoint
-      (build `{transUpdateItems[], apiPlantId:0}`, POST, assert `success`).
-- [ ] Wire refresh-token handling for long runs; confirm `quality` codes (192 = good?) before feeding the alarm engine.
-- [ ] Credential model: single real AD password in `media/aquadat2.ini` (git-ignored), `AQ2_MAX_TRIES=1`.
+- Step 4 DONE (2026-11-20) — see [00_handoff_step4.md](00_handoff_step4.md). Summary:
+- [x] Step 4a (read): `tagId↔ConfigParamId` resolved via `PGenRawdataTagList.id` (99.0%); read collector
+      built (`Aquadat2Collector.cs`): master CSVs → `aqtable.db`, page `PDim01RawDataList`, ingest into
+      `narrow_v2`/`FWS_v2` (verified live, 27432 rows).
+- [x] Step 4b (write): `WritePendingToAquadatAsync` ported to REST `PTransJsonUpdate`, **gated** behind
+      env `AQ2_WRITE=1` (default stays aquadat v1 GraphQL until MWA decommissions v1).
+- [x] Refresh-token handling wired (`/api/Authen/verify-refresh-token` in `Aquadat2Session`).
+- [x] Credential model: `media/aquadat2.ini` now git-ignored (`*.ini`), `AQ2_MAX_TRIES=1`.
+- [ ] Still open: confirm `quality` codes (192 = good?) with MWA; one revertible PROD test write before `AQ2_WRITE=1`.
 
 ## 7. How to reproduce
 ```powershell
