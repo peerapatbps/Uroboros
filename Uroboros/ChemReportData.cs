@@ -19,6 +19,8 @@ namespace Uroboros
         public double Tonnes { get; set; }
         /// <summary>ระดับถังไม่ครบ → ปันเท่ากันทุกถัง (เหมือน TruckSidecar Interpolation)</summary>
         public bool Estimated { get; set; }
+        /// <summary>เวลาที่พนักงานกดบันทึกระดับหลังเติม (SIDECAR_FILL.AFTER_AT, yyyy-MM-dd HH:mm:ss) — "" = ไม่มี</summary>
+        public string AfterAt { get; set; } = "";
     }
 
     /// <summary>รถ 1 เที่ยว: WDATA + SIDECAR_UNLOAD (ถ้ามี)</summary>
@@ -35,6 +37,11 @@ namespace Uroboros
         public double W1 { get; set; }
         public double W2 { get; set; }
         public double NetKg => W1 - W2;
+        /// <summary>
+        /// เวลาเติมเสร็จจริง (yyyy-MM-dd HH:mm:ss) = เวลาชั่งออก: SIDECAR_UNLOAD.WEIGH_OUT_AT ถ้ามี ไม่งั้น WDATA.DAYOUT+TMOUT
+        /// — ฐานการคาดการณ์ระดับถังเหมือน TruckSidecar RecordStore.LatestAfterReadings (ไม่ใช้เวลากดบันทึก เพราะอาจกรอกย้อนหลัง)
+        /// </summary>
+        public string DoneAt { get; set; } = "";
 
         public bool HasSidecar { get; set; }
         /// <summary>ALUM / PACL (จาก sidecar หรือรหัสสินค้า) — ว่าง = ไม่ใช่สารช่วยตกตะกอน</summary>
@@ -92,6 +99,7 @@ namespace Uroboros
             bool hasSidecar = hasTicket && SqliteUtil.TableExists(conn, "SIDECAR_UNLOAD");
             bool hasFill = hasSidecar && SqliteUtil.TableExists(conn, "SIDECAR_FILL");
             bool hasKind = hasSidecar && SqliteUtil.ColumnExists(conn, "SIDECAR_UNLOAD", "KIND");
+            bool hasAfterAt = hasFill && SqliteUtil.ColumnExists(conn, "SIDECAR_FILL", "AFTER_AT");
 
             var sql =
                 "SELECT \n" +
@@ -100,9 +108,9 @@ namespace Uroboros
                 "  co.NAME AS CompanyName,\n" +
                 "  w.TRUCK,\n" +
                 "  ct.NAME AS CartypeName,\n" +
-                "  w.W1, w.W2" +
+                "  w.W1, w.W2, w.DAYOUT AS DOUT, w.TMOUT" +
                 (hasSidecar
-                    ? ",\n  u.ID AS UID, u.CHEMICAL, u.SG, u.TEMP_C, u.BILL_BOOK, u.BILL_NO" + (hasKind ? ", u.KIND" : ", NULL AS KIND") + "\n"
+                    ? ",\n  u.ID AS UID, u.CHEMICAL, u.SG, u.TEMP_C, u.BILL_BOOK, u.BILL_NO, u.WEIGH_OUT_AT" + (hasKind ? ", u.KIND" : ", NULL AS KIND") + "\n"
                     : "\n") +
                 "FROM WDATA AS w\n" +
                 "LEFT JOIN CARTYPE AS ct ON w.CARTYPE = ct.CODE\n" +
@@ -144,6 +152,9 @@ namespace Uroboros
                         W1 = Num(rdr["W1"]) ?? 0,
                         W2 = Num(rdr["W2"]) ?? 0,
                     };
+                    var dOut = Str(rdr["DOUT"]);
+                    var tOut = Str(rdr["TMOUT"]);
+                    if (dOut.Length > 0 && tOut.Length > 0) t.DoneAt = $"{dOut} {(tOut.Length == 5 ? tOut + ":00" : tOut)}";
 
                     var uid = hasSidecar ? Str(rdr["UID"]) : "";
                     if (uid.Length > 0)
@@ -154,6 +165,8 @@ namespace Uroboros
                         t.TempC = Num(rdr["TEMP_C"]);
                         t.BillBook = Str(rdr["BILL_BOOK"]);
                         t.BillNo = Str(rdr["BILL_NO"]);
+                        var wOut = Str(rdr["WEIGH_OUT_AT"]);
+                        if (wOut.Length > 0) t.DoneAt = wOut;
                         var kind = Str(rdr["KIND"]);
                         t.IsWash = kind.Length > 0 ? kind.Equals("wash", StringComparison.OrdinalIgnoreCase) : t.NetKg < 0;
                         byUnload[uid] = t;
@@ -177,7 +190,7 @@ namespace Uroboros
                     cmd.Parameters.AddWithValue(n, id);
                 }
                 cmd.CommandText =
-                    "SELECT UNLOAD_ID, TANK, LEVEL_BEFORE, LEVEL_AFTER FROM SIDECAR_FILL " +
+                    $"SELECT UNLOAD_ID, TANK, LEVEL_BEFORE, LEVEL_AFTER, {(hasAfterAt ? "AFTER_AT" : "NULL")} AS AFTER_AT FROM SIDECAR_FILL " +
                     $"WHERE UNLOAD_ID IN ({string.Join(",", names)}) ORDER BY UNLOAD_ID, SEQ;";
 
                 using var rdr = cmd.ExecuteReader();
@@ -191,6 +204,7 @@ namespace Uroboros
                         Side = SideOf(tank),
                         LevelBefore = Num(rdr["LEVEL_BEFORE"]),
                         LevelAfter = Num(rdr["LEVEL_AFTER"]),
+                        AfterAt = Str(rdr["AFTER_AT"]),
                     });
                 }
             }

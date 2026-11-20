@@ -780,6 +780,7 @@ namespace Uroboros
                         ["VolumeM3"] = t.VolumeM3 is { } v ? Math.Round(v, 2) : null,
                         ["BillBook"] = t.BillBook,
                         ["BillNo"] = t.BillNo,
+                        ["DoneAt"] = t.DoneAt,
                         ["Fills"] = t.Fills.Select(f => new Dictionary<string, object?>
                         {
                             ["Tank"] = f.Tank,
@@ -788,6 +789,7 @@ namespace Uroboros
                             ["LevelAfter"] = f.LevelAfter,
                             ["Tonnes"] = f.Tonnes,
                             ["Estimated"] = f.Estimated,
+                            ["AfterAt"] = f.AfterAt,
                         }).ToList(),
                     });
                 }
