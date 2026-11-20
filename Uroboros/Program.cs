@@ -3336,6 +3336,13 @@ public static class Program
     {
         // Standalone HTTP probe for the aquadat2 AD/ADFS login flow — does not boot the engine.
         if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-trans", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2TransProbe.RunAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
                 string.Equals(a, "--probe-aq2-data", StringComparison.OrdinalIgnoreCase)))
         {
             Environment.ExitCode = await Uroboros.Aquadat2DataProbe.RunAsync().ConfigureAwait(false);
