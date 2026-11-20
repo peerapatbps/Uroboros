@@ -88,6 +88,7 @@ namespace Uroboros
                 Dictionary<string, AqPick> aqByCfg;
                 Dictionary<string, AqPick> aqMidnightByCfg;
                 List<RemarkSummaryRow> remarkSummary;
+                List<RemarkDetailRow> remarkDetail;
                 var workDateYmd8 = nowLocal.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
                 await using (var dataConn = new SqliteConnection($"Data Source={dataDbPath};Mode=ReadOnly;Cache=Shared;Pooling=True;"))
@@ -102,6 +103,9 @@ namespace Uroboros
 
                     // summary remark ของวันปัจจุบัน
                     remarkSummary = await ReadRemarkSummaryAsync(dataConn, workDateYmd8, ct).ConfigureAwait(false);
+
+                    // เลขถังรายตัวของวันปัจจุบัน (กระดิ่งน้ำเงิน MHxView)
+                    remarkDetail = await ReadRemarkDetailAsync(dataConn, workDateYmd8, ct).ConfigureAwait(false);
                 }
 
                 var payload = new
@@ -120,6 +124,7 @@ namespace Uroboros
 
                     RemarkWorkDateYmd8 = workDateYmd8,
                     RemarkSummary = remarkSummary,
+                    RemarkDetail = remarkDetail,
 
                     ServerTsLocal = nowLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                     ServerTsUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
@@ -211,6 +216,43 @@ namespace Uroboros
                     type = r.IsDBNull(0) ? null : r.GetString(0),
                     station_15 = r.IsDBNull(1) ? 0 : r.GetInt32(1),
                     station_62 = r.IsDBNull(2) ? 0 : r.GetInt32(2)
+                });
+            }
+
+            return rows;
+        }
+
+        public sealed class RemarkDetailRow
+        {
+            public string? type { get; set; }
+            public int station_id { get; set; }
+            public string? value { get; set; }
+        }
+
+        /// <summary>เลขถังคลอรีนรายตัว (Rec/Ret/Tiu/Unl) ของวันทำงาน — รวมเลขหลอก ZZxxx ด้วย ให้ผู้เรียกกรองเอง</summary>
+        private static async Task<List<RemarkDetailRow>> ReadRemarkDetailAsync(
+            SqliteConnection conn,
+            string workDateYmd8,
+            CancellationToken ct)
+        {
+            var rows = new List<RemarkDetailRow>();
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                                SELECT type, station_id, value
+                                FROM AQ_transaction_remark_detail
+                                WHERE work_date_ymd8 = $work_date_ymd8
+                                ORDER BY type, station_id, rowid;";
+            cmd.Parameters.AddWithValue("$work_date_ymd8", workDateYmd8);
+
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                rows.Add(new RemarkDetailRow
+                {
+                    type = r.IsDBNull(0) ? null : r.GetString(0),
+                    station_id = r.IsDBNull(1) ? 0 : r.GetInt32(1),
+                    value = r.IsDBNull(2) ? null : Convert.ToString(r.GetValue(2), CultureInfo.InvariantCulture)
                 });
             }
 
