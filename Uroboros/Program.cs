@@ -1287,14 +1287,26 @@ public sealed class AquadatQueryTask : IEngineTask
         await aqFast.ProcessMultiAsync(req, ct).ConfigureAwait(false);
 
 
-        // 3) refresh CDS remarks (station 15, 62) -> clear old remark tables and rewrite
+        // 3) refresh CDS remarks (station 15, 62) -> clear old remark tables and rewrite.
+        //    Migrated to aquadat2 REST (PREM0101TransRemarkList); parse/DB-write logic is unchanged.
         AquadatRemarkHelper.Initialize(dbPath);
 
         var remark = new AquadatRemarkHelper(aqFast, dbPath);
         var remarkDateYmd8 = todayDt.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
-        var remarkRows = await remark.RefreshCdsRemarksAsync(remarkDateYmd8, ct).ConfigureAwait(false);
-        ctx.Log.Info($"[AQUADAT] remark rows written = {remarkRows}");
+        using var remarkSession = await Aquadat2Session.OpenAsync(log: ctx.Log.Info, ct: ct).ConfigureAwait(false);
+        if (remarkSession is null)
+        {
+            ctx.Log.Info("[AQUADAT] remark: aquadat2 login failed — skipped");
+        }
+        else
+        {
+            var remarkSummary = await Aquadat2RemarkCollector
+                .FetchCdsRemarksAsync(remarkSession, remarkDateYmd8, plantId: 2, log: ctx.Log.Info, ct: ct)
+                .ConfigureAwait(false);
+            var remarkRows = await remark.ReplaceAllAsync(remarkSummary, ct).ConfigureAwait(false);
+            ctx.Log.Info($"[AQUADAT] remark rows written = {remarkRows}");
+        }
 
         // 4) vacuum (optional)
         AQtable.VacuumDb(dbPath);
@@ -3410,6 +3422,20 @@ public static class Program
                 string.Equals(a, "--probe-aq2-data", StringComparison.OrdinalIgnoreCase)))
         {
             Environment.ExitCode = await Uroboros.Aquadat2DataProbe.RunAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-remark-cds", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2RemarkCollector.RunCdsRemarkProbeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-remark", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2RemarkCollector.RunRemarkProbeAsync().ConfigureAwait(false);
             return;
         }
 
