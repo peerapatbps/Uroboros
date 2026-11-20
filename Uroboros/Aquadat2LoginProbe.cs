@@ -81,7 +81,10 @@ namespace Uroboros
             if (maxTries < candidates.Count)
                 candidates = candidates.Take(maxTries).ToList();
 
-            Console.WriteLine($"candidates: {candidates.Count} (stored first, then rotation set); cap AQ2_MAX_TRIES={maxTries}");
+            var order = IsDigitPattern(startPass, out _)
+                ? "[" + string.Join(",", candidates.Select(c => c.Length == 8 ? c[0].ToString() : "?")) + "] (+1 wrap from stored)"
+                : "(stored first, then 1..9)";
+            Console.WriteLine($"candidates: {candidates.Count} {order}; cap AQ2_MAX_TRIES={maxTries}");
             Console.WriteLine("NOTE: aquadat2 is ADFS/AD-backed — failed attempts count toward AD lockout.");
 
             // Delay between attempts (ms) to avoid hammering ADFS. 0 only for the single-candidate case.
@@ -218,19 +221,46 @@ namespace Uroboros
         }
 
         /// <summary>
-        /// Stored password first, then the closed MWA rotation set 11111111..99999999,
-        /// de-duplicated and preserving order. No open-ended guessing.
+        /// Closed MWA rotation set. When the stored password is an 8-char all-same-digit
+        /// value (e.g. 44444444), candidates start at that digit and step +1 each, wrapping
+        /// 9 -> 1:  4,5,6,7,8,9,1,2,3  — because the password rotates forward by one digit,
+        /// so the next value after the current one is the most likely. For any other stored
+        /// password (e.g. a real AD password), that value is tried first, then 11111111..99999999.
+        /// No open-ended guessing either way.
         /// </summary>
         private static List<string> BuildCandidates(string stored)
         {
             var list = new List<string>();
-            if (!string.IsNullOrWhiteSpace(stored)) list.Add(stored);
-            for (int d = 1; d <= 9; d++)
+            if (IsDigitPattern(stored, out int d))
             {
-                var c = new string((char)('0' + d), 8);
-                if (!list.Contains(c)) list.Add(c);
+                for (int k = 0; k < 9; k++)
+                {
+                    int digit = ((d - 1 + k) % 9) + 1; // d, d+1, ... wrap 9->1
+                    list.Add(new string((char)('0' + digit), 8));
+                }
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(stored)) list.Add(stored);
+                for (int d2 = 1; d2 <= 9; d2++)
+                {
+                    var c = new string((char)('0' + d2), 8);
+                    if (!list.Contains(c)) list.Add(c);
+                }
             }
             return list;
+        }
+
+        /// <summary>True if s is exactly 8 identical digits 1..9; outputs that digit.</summary>
+        private static bool IsDigitPattern(string? s, out int digit)
+        {
+            digit = 0;
+            if (s is null || s.Length != 8) return false;
+            char c0 = s[0];
+            if (c0 < '1' || c0 > '9') return false;
+            foreach (var ch in s) if (ch != c0) return false;
+            digit = c0 - '0';
+            return true;
         }
 
         /// <summary>
