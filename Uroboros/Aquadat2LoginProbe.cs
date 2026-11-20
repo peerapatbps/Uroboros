@@ -221,6 +221,77 @@ namespace Uroboros
         }
 
         /// <summary>
+        /// Reusable login for other probes/collectors: runs the full ADFS SAML flow ONCE
+        /// with the stored credentials (respecting AQ2_MAX_TRIES to avoid AD lockout) and
+        /// returns an authenticated HttpClient (cookie jar with AuthCookie) plus the access
+        /// token. Caller owns and must dispose the client. Returns (null, null) on failure.
+        /// Logging is quiet (no console spam) so it can be driven from the engine.
+        /// </summary>
+        public static async Task<(HttpClient? client, string? token)> LoginAsync(
+            string? baseUrlOverride = null, CancellationToken ct = default)
+        {
+            var baseUrl = (baseUrlOverride
+                           ?? Environment.GetEnvironmentVariable("AQ2_BASE")
+                           ?? DefaultBase).TrimEnd('/');
+
+            var ini = new AquadatFastCli.IniFile(IniPath());
+            var user = Environment.GetEnvironmentVariable("AQ2_USER");
+            if (string.IsNullOrWhiteSpace(user)) user = ini.Read(IniSection, IniKeyUser, "");
+            var startPass = Environment.GetEnvironmentVariable("AQ2_PASS");
+            if (string.IsNullOrWhiteSpace(startPass)) startPass = ini.Read(IniSection, IniKeyPass, "");
+            if (string.IsNullOrWhiteSpace(user)) return (null, null);
+
+            var candidates = BuildCandidates(startPass);
+            int maxTries = ReadIntEnv("AQ2_MAX_TRIES", candidates.Count);
+            if (maxTries < candidates.Count) candidates = candidates.Take(maxTries).ToList();
+            int delayMs = ReadIntEnv("AQ2_TRY_DELAY_MS", candidates.Count > 1 ? 1500 : 0);
+
+            HttpClient? goodClient = null; string? goodHtml = null;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var client = NewClient();
+                var (ok, html) = await TrySamlLoginAsync(client, baseUrl, user, candidates[i], ct)
+                    .ConfigureAwait(false);
+                if (ok) { goodClient = client; goodHtml = html; break; }
+                client.Dispose();
+                if (i + 1 < candidates.Count && delayMs > 0)
+                    await Task.Delay(delayMs, ct).ConfigureAwait(false);
+            }
+            if (goodClient is null || goodHtml is null) return (null, null);
+
+            try
+            {
+                if (!TryParseSamlResponseForm(goodHtml, out var acsUrl, out var samlResponse, out var relayState))
+                { goodClient.Dispose(); return (null, null); }
+
+                var acsFields = new Dictionary<string, string> { ["SAMLResponse"] = samlResponse };
+                if (!string.IsNullOrEmpty(relayState)) acsFields["RelayState"] = relayState;
+                using var acsForm = new FormUrlEncodedContent(acsFields);
+                var acsResp = await goodClient.PostAsync(AbsUrl(acsUrl, baseUrl), acsForm, ct).ConfigureAwait(false);
+                var acsBody = await acsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var bypassUrl = acsResp.Headers.Location?.ToString();
+                var token = ExtractQueryParam(bypassUrl, "token") ?? ExtractTokenFromBody(acsBody);
+                if (string.IsNullOrWhiteSpace(token)) { goodClient.Dispose(); return (null, null); }
+
+                var bypassBody = new StringContent(
+                    JsonSerializer.Serialize(new { token }), Encoding.UTF8, "application/json");
+                var bypassResp = await goodClient.PostAsync(
+                    $"{baseUrl}/api/Authen/Saml/loginbypass", bypassBody, ct).ConfigureAwait(false);
+                var bypassJson = await bypassResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var access = ReadLoginResult(bypassJson, out _, out _, out _);
+                if (string.IsNullOrWhiteSpace(access)) { goodClient.Dispose(); return (null, null); }
+
+                return (goodClient, access);
+            }
+            catch
+            {
+                goodClient.Dispose();
+                return (null, null);
+            }
+        }
+
+        /// <summary>
         /// Closed MWA rotation set. When the stored password is an 8-char all-same-digit
         /// value (e.g. 44444444), candidates start at that digit and step +1 each, wrapping
         /// 9 -> 1:  4,5,6,7,8,9,1,2,3  — because the password rotates forward by one digit,
