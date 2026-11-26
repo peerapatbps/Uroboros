@@ -25,7 +25,7 @@ namespace Uroboros
                                  string? Status, string? CheckResult, string? Cause, string? Severity, string? FactsJson,
                                  double? SpBefore, double? SpAfter, double? Pv, double? Tol,
                                  DateTimeOffset? CheckDue, int CheckTries, string? AckBy, DateTimeOffset? AckAt,
-                                 long? RuleId, long RulesetId, int RulesetVersion, long? CaseId,
+                                 long? RuleId, long RulesetId, int RulesetVersion, long? CaseId, string? CaseAction,
                                  DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
     public sealed record EvCase(long Id, string Scope, long ParamId, long? GroupId, string State,
@@ -44,9 +44,11 @@ namespace Uroboros
     public sealed record NewEvent(long ParamId, char Dir, DateTimeOffset T, IReadOnlyList<long> TriggerIds,
                                   DateTimeOffset? CheckDue = null, double? SpBefore = null, double? Pv = null);
 
-    /// <summary>What the checker decided. Null fields are left unchanged.</summary>
+    /// <summary>What the checker decided. Null fields are left unchanged. CaseAction (none|open|attach|close|switchover)
+    /// is the rule's instruction for the case box; RulesetVersion = version of the rules used for this verdict.</summary>
     public sealed record EventVerdict(string? Status, string? CheckResult, string? Cause, string? Severity, long? RuleId,
-                                      string? FactsJson = null, double? SpAfter = null, double? Pv = null, double? Tol = null);
+                                      string? FactsJson = null, double? SpAfter = null, double? Pv = null, double? Tol = null,
+                                      string? CaseAction = null, int? RulesetVersion = null);
 
     public sealed record EventFilter(string? Status = null, bool? Pending = null, long? ParamId = null, long? GroupId = null,
                                      DateTimeOffset? Since = null, bool? Acked = null, int Limit = 200);
@@ -55,6 +57,7 @@ namespace Uroboros
     {
         public static readonly string[] CaseRoles = { "open", "attach", "close", "swap_out", "swap_in" };
         public static readonly string[] CloseReasons = { "paired", "switchover", "operator_closed", "timeout" };
+        public static readonly string[] CaseActions = { "none", "open", "attach", "close", "switchover" };
     }
 
     public sealed class CbRuntimeStore
@@ -129,6 +132,7 @@ CREATE TABLE IF NOT EXISTS ev_event (
   ruleset_id      INTEGER NOT NULL REFERENCES cb_ruleset(id),
   ruleset_version INTEGER NOT NULL,
   case_id         INTEGER REFERENCES ev_case(id),
+  case_action     TEXT CHECK (case_action IS NULL OR case_action IN ('none','open','attach','close','switchover')),
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL,
   CHECK ((ack_by IS NULL) = (ack_at IS NULL))
@@ -304,6 +308,8 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             Set("sp_after", cur.SpAfter, v.SpAfter);
             Set("pv", cur.Pv, v.Pv);
             Set("tol", cur.Tol, v.Tol);
+            Set("case_action", cur.CaseAction, v.CaseAction);
+            Set("ruleset_version", cur.RulesetVersion, v.RulesetVersion);
             if (v.Status != null && cur.CheckDue != null)
             {
                 sets.Add("check_due = NULL"); // decided → no longer due
@@ -313,6 +319,11 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             ps.Add(("$now", NowMs));
             Exec($"UPDATE ev_event SET {string.Join(", ", sets)} WHERE id = $id", ps.ToArray());
         }
+
+        /// <summary>Diagnostic facts of a check that did not decide (retry). Not audited: no decision changed.</summary>
+        public void SetFacts(long eventId, string factsJson)
+            => Exec("UPDATE ev_event SET facts_json = $f, updated_at = $now WHERE id = $id",
+                ("$f", factsJson), ("$now", NowMs), ("$id", eventId));
 
         /// <summary>C0 retry: try again at <paramref name="due"/>; increments check_tries.</summary>
         public int Reschedule(long eventId, DateTimeOffset due)
@@ -423,14 +434,14 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
 
         private const string EventCols = @"id, param_id, group_id, dir, t, status, check_result, cause, severity, facts_json,
             sp_before, sp_after, pv, tol, check_due, check_tries, ack_by, ack_at, rule_id, ruleset_id, ruleset_version,
-            case_id, created_at, updated_at";
+            case_id, case_action, created_at, updated_at";
 
         private static EvEvent ReadEvent(SqliteDataReader r) => new(
             r.GetInt64(0), r.GetInt64(1), L(r, 2), r.GetString(3)[0], Ms(r.GetInt64(4)),
             S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9),
             D(r, 10), D(r, 11), D(r, 12), D(r, 13),
             L(r, 14) is { } due ? Ms(due) : null, r.GetInt32(15), S(r, 16), L(r, 17) is { } ack ? Ms(ack) : null,
-            L(r, 18), r.GetInt64(19), r.GetInt32(20), L(r, 21), Ms(r.GetInt64(22)), Ms(r.GetInt64(23)));
+            L(r, 18), r.GetInt64(19), r.GetInt32(20), L(r, 21), S(r, 22), Ms(r.GetInt64(23)), Ms(r.GetInt64(24)));
 
         private const string CaseCols = @"id, scope, param_id, group_id, state, t_open, t_close, duration_sec, close_reason,
             open_event_id, close_event_id";
