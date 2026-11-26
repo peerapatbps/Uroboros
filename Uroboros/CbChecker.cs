@@ -210,6 +210,9 @@ namespace Uroboros
         public static CbRule? Match(IEnumerable<CbRule> rules, IReadOnlyDictionary<string, object?> facts)
             => rules.FirstOrDefault(r => r.When.All(kv => facts.TryGetValue(kv.Key, out var f) && Same(f, kv.Value)));
 
+        /// <summary>The same comparison the engine uses for one `when` entry (also used by /api/cb/rules/test).</summary>
+        public static bool FactMatches(object? fact, JsonNode? want) => Same(fact, want);
+
         public static CbVerdict Evaluate(IEnumerable<CbRule> rules, IReadOnlyDictionary<string, object?> facts,
                                          IReadOnlyDictionary<string, string?> context)
         {

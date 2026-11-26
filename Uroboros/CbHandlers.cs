@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -10,26 +11,21 @@ using System.Threading.Tasks;
 namespace Uroboros
 {
     /// <summary>
-    /// Connector box registry API (design 07 §3.2):
-    ///   GET  /api/cb/config               → whole registry as cb_config.json
-    ///   POST /api/cb/config/import[?dry=1] → validate (schema + FK) and replace registry in one transaction
-    /// Per-table CRUD comes later.
+    /// HttpListener adapter for the connector box API (all of /api/cb/*). The routes and their JSON live in
+    /// <see cref="CbApi"/>; this only moves the request in and the response out.
     /// </summary>
     public static class CbHandlers
     {
-        public const string PathConfig = "/api/cb/config";
-        public const string PathImport = "/api/cb/config/import";
-
-        private static readonly Lazy<CbRegistryStore> Store = new(() =>
+        private static readonly Lazy<CbApi> Api = new(() =>
         {
-            var s = new CbRegistryStore(MetricsDb.DbPath, CbRegistryStore.DefaultConfigDir);
-            s.EnsureSchema();
-            return s;
+            var reg = new CbRegistryStore(MetricsDb.DbPath, CbRegistryStore.DefaultConfigDir);
+            reg.EnsureSchema();
+            var rt = new CbRuntimeStore(MetricsDb.DbPath);
+            rt.EnsureSchema();
+            return new CbApi(reg, rt);
         });
 
-        public static bool IsCbPath(string path)
-            => path.Equals(PathConfig, StringComparison.OrdinalIgnoreCase)
-            || path.Equals(PathImport, StringComparison.OrdinalIgnoreCase);
+        public static bool IsCbPath(string path) => CbApi.Owns(path);
 
         public static async Task HandleAsync(HttpListenerContext hc, string path, CancellationToken ct)
         {
@@ -38,42 +34,26 @@ namespace Uroboros
             {
                 if (req.HttpMethod == "OPTIONS") { WritePreflight(hc); return; }
 
-                if (req.HttpMethod == "GET" && path.Equals(PathConfig, StringComparison.OrdinalIgnoreCase))
+                string? body = null;
+                if (req.HasEntityBody)
                 {
-                    await WriteAsync(hc, 200, Store.Value.ExportJson(), ct).ConfigureAwait(false);
-                    return;
+                    using var sr = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
+                    body = await sr.ReadToEndAsync(ct).ConfigureAwait(false);
                 }
 
-                if (req.HttpMethod == "POST" && path.Equals(PathImport, StringComparison.OrdinalIgnoreCase))
-                {
-                    var dry = IsTrue(req.QueryString["dry"]);
-                    string body;
-                    using (var sr = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8))
-                        body = await sr.ReadToEndAsync(ct).ConfigureAwait(false);
+                var query = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var k in req.QueryString.AllKeys)
+                    if (k != null) query[k] = req.QueryString[k] ?? "";
 
-                    var r = Store.Value.Import(body, dry);
-                    var json = JsonSerializer.Serialize(new
-                    {
-                        ok = r.Ok,
-                        dry_run = r.DryRun,
-                        errors = r.Errors,
-                        counts = r.Counts,
-                    }, CbRegistryStore.JsonOpts);
-                    await WriteAsync(hc, r.Ok ? 200 : 400, json, ct).ConfigureAwait(false);
-                    return;
-                }
-
-                await WriteAsync(hc, 405, "{\"ok\":false,\"error\":\"method not allowed\"}", ct).ConfigureAwait(false);
+                var r = Api.Value.Handle(req.HttpMethod, path, query, body);
+                await WriteAsync(hc, r.Status, r.Body, r.Headers, ct).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var json = JsonSerializer.Serialize(new { ok = false, error = "cb_error", message = ex.Message });
-                try { await WriteAsync(hc, 500, json, ct).ConfigureAwait(false); } catch { /* client gone */ }
+                try { await WriteAsync(hc, 500, json, null, ct).ConfigureAwait(false); } catch { /* client gone */ }
             }
         }
-
-        private static bool IsTrue(string? v)
-            => v is not null && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
 
         private static void WritePreflight(HttpListenerContext hc)
         {
@@ -87,17 +67,20 @@ namespace Uroboros
         private static void Cors(HttpListenerResponse resp)
         {
             resp.Headers["Access-Control-Allow-Origin"] = "*";
-            resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+            resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS";
             resp.Headers["Access-Control-Allow-Headers"] = "Content-Type";
+            resp.Headers["Access-Control-Expose-Headers"] = "ETag";
         }
 
-        private static async Task WriteAsync(HttpListenerContext hc, int status, string json, CancellationToken ct)
+        private static async Task WriteAsync(HttpListenerContext hc, int status, string json,
+            IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
         {
             var resp = hc.Response;
             Cors(resp);
             resp.StatusCode = status;
             resp.ContentType = "application/json; charset=utf-8";
             resp.Headers["Cache-Control"] = "no-store";
+            if (headers != null) foreach (var (k, v) in headers) resp.Headers[k] = v;
             var bytes = Encoding.UTF8.GetBytes(json);
             resp.ContentLength64 = bytes.Length;
             await resp.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);

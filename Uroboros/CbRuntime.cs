@@ -52,7 +52,7 @@ namespace Uroboros
                                       string? CaseAction = null, int? RulesetVersion = null);
 
     public sealed record EventFilter(string? Status = null, bool? Pending = null, long? ParamId = null, long? GroupId = null,
-                                     DateTimeOffset? Since = null, bool? Acked = null, int Limit = 200);
+                                     DateTimeOffset? Since = null, bool? Acked = null, int Limit = 200, string? Severity = null);
 
     public static class EvVocab
     {
@@ -227,7 +227,8 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
         public EvCase? GetCase(long id) => Run(u => u.GetCase(id));
         public EvCase? GetOpenCase(long paramId) => Run(u => u.GetOpenCase(paramId));
         public List<EvEvent> ListEvents(EventFilter f) => Run(u => u.ListEvents(f));
-        public List<EvCase> ListCases(string? state = null, long? paramId = null, int limit = 200) => Run(u => u.ListCases(state, paramId, limit));
+        public List<EvCase> ListCases(string? state = null, long? paramId = null, int limit = 200, DateTimeOffset? since = null)
+            => Run(u => u.ListCases(state, paramId, limit, since));
         public List<EvEvent> DueEvents(DateTimeOffset now, int limit = 100) => Run(u => u.DueEvents(now, limit));
         public List<EvEvent> PendingCaseActions(int limit = 100) => Run(u => u.PendingCaseActions(limit));
         public List<EvTrigger> TriggersOf(long eventId) => Run(u => u.TriggersOf(eventId));
@@ -435,6 +436,13 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
 
         // -------------------------------------------------------------- audit
 
+        /// <summary>Free-text note from an operator on an event or a case (kept in ev_audit, field "note").</summary>
+        public void Note(long? eventId, long? caseId, string text, string by)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            Audit(eventId, caseId, "note", null, text.Trim(), by);
+        }
+
         private void Audit(long? eventId, long? caseId, string field, string? oldV, string? newV, string by)
             => Exec("INSERT INTO ev_audit(ts, event_id, case_id, field, old, new, by) VALUES ($ts, $e, $c, $f, $o, $n, $b)",
                 ("$ts", NowMs), ("$e", eventId), ("$c", caseId), ("$f", field), ("$o", oldV), ("$n", newV), ("$b", by));
@@ -488,6 +496,7 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             if (f.Since != null) { where.Add("t >= $since"); ps.Add(("$since", f.Since.Value.ToUnixTimeMilliseconds())); }
             if (f.Acked == true) where.Add("ack_by IS NOT NULL");
             if (f.Acked == false) where.Add("ack_by IS NULL");
+            if (f.Severity != null) { where.Add("severity = $sev"); ps.Add(("$sev", f.Severity)); }
             var sql = $"SELECT {EventCols} FROM ev_event" + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
                     + " ORDER BY t DESC, id DESC LIMIT $lim";
             var list = new List<EvEvent>();
@@ -519,10 +528,11 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             return c;
         }
 
-        public List<EvCase> ListCases(string? state = null, long? paramId = null, int limit = 200)
+        public List<EvCase> ListCases(string? state = null, long? paramId = null, int limit = 200, DateTimeOffset? since = null)
         {
             var where = new List<string>();
             var ps = new List<(string, object?)> { ("$lim", Math.Clamp(limit, 1, 5000)) };
+            if (since != null) { where.Add("t_open >= $since"); ps.Add(("$since", since.Value.ToUnixTimeMilliseconds())); }
             if (state != null) { where.Add("state = $s"); ps.Add(("$s", state)); }
             if (paramId != null) { where.Add("param_id = $p"); ps.Add(("$p", paramId)); }
             var list = new List<EvCase>();

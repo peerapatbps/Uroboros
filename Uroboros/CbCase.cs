@@ -98,10 +98,15 @@ namespace Uroboros
             });
 
         /// <summary>Operator closes a case by hand (POST /api/cb/cases/{id}/close).</summary>
-        public EvCase CloseByOperator(CbRuntimeStore rt, long caseId, string by)
+        public EvCase CloseByOperator(CbRuntimeStore rt, long caseId, string by, string? note = null)
         {
             if (string.IsNullOrWhiteSpace(by)) throw new ArgumentException("operator close needs who");
-            return rt.Run(u => u.CloseCase(caseId, null, "operator_closed", by));
+            return rt.Run(u =>
+            {
+                var c = u.CloseCase(caseId, null, "operator_closed", by);
+                if (note != null) u.Note(null, caseId, note, by);
+                return c;
+            });
         }
 
         /// <summary>

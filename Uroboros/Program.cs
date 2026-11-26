@@ -2866,7 +2866,7 @@ public sealed class WebListener
                 return;
             }
 
-            // connector box registry: GET /api/cb/config, POST /api/cb/config/import[?dry=1]
+            // connector box API: everything under /api/cb (routes in CbApi.cs; BellBeast proxies these)
             if (CbHandlers.IsCbPath(path))
             {
                 await CbHandlers.HandleAsync(hc, path, ct);
