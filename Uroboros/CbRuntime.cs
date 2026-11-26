@@ -26,6 +26,7 @@ namespace Uroboros
                                  double? SpBefore, double? SpAfter, double? Pv, double? Tol,
                                  DateTimeOffset? CheckDue, int CheckTries, string? AckBy, DateTimeOffset? AckAt,
                                  long? RuleId, long RulesetId, int RulesetVersion, long? CaseId, string? CaseAction,
+                                 DateTimeOffset? CaseDoneAt,
                                  DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
     public sealed record EvCase(long Id, string Scope, long ParamId, long? GroupId, string State,
@@ -133,6 +134,7 @@ CREATE TABLE IF NOT EXISTS ev_event (
   ruleset_version INTEGER NOT NULL,
   case_id         INTEGER REFERENCES ev_case(id),
   case_action     TEXT CHECK (case_action IS NULL OR case_action IN ('none','open','attach','close','switchover')),
+  case_done_at    INTEGER,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL,
   CHECK ((ack_by IS NULL) = (ack_at IS NULL))
@@ -140,6 +142,7 @@ CREATE TABLE IF NOT EXISTS ev_event (
 CREATE INDEX IF NOT EXISTS ix_ev_event_param_t ON ev_event(param_id, t);
 CREATE INDEX IF NOT EXISTS ix_ev_event_t       ON ev_event(t);
 CREATE INDEX IF NOT EXISTS ix_ev_event_due     ON ev_event(check_due) WHERE status IS NULL;
+CREATE INDEX IF NOT EXISTS ix_ev_event_case_todo ON ev_event(t) WHERE case_action IS NOT NULL AND case_done_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS ev_event_trigger (
   event_id   INTEGER NOT NULL REFERENCES ev_event(id),
@@ -226,6 +229,7 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
         public List<EvEvent> ListEvents(EventFilter f) => Run(u => u.ListEvents(f));
         public List<EvCase> ListCases(string? state = null, long? paramId = null, int limit = 200) => Run(u => u.ListCases(state, paramId, limit));
         public List<EvEvent> DueEvents(DateTimeOffset now, int limit = 100) => Run(u => u.DueEvents(now, limit));
+        public List<EvEvent> PendingCaseActions(int limit = 100) => Run(u => u.PendingCaseActions(limit));
         public List<EvTrigger> TriggersOf(long eventId) => Run(u => u.TriggersOf(eventId));
         public List<EvCaseEvent> CaseEvents(long caseId) => Run(u => u.CaseEvents(caseId));
         public List<EvAudit> AuditOf(long? eventId = null, long? caseId = null) => Run(u => u.AuditOf(eventId, caseId));
@@ -318,6 +322,20 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             sets.Add("updated_at = $now");
             ps.Add(("$now", NowMs));
             Exec($"UPDATE ev_event SET {string.Join(", ", sets)} WHERE id = $id", ps.ToArray());
+        }
+
+        /// <summary>Case box applied this event's case_action (exactly once).</summary>
+        public void MarkCaseDone(long eventId)
+            => Exec("UPDATE ev_event SET case_done_at = $now, updated_at = $now WHERE id = $id AND case_done_at IS NULL",
+                ("$now", NowMs), ("$id", eventId));
+
+        /// <summary>Decided events whose case_action the case box has not applied yet, oldest first.</summary>
+        public List<EvEvent> PendingCaseActions(int limit = 100)
+        {
+            var list = new List<EvEvent>();
+            Read($@"SELECT {EventCols} FROM ev_event WHERE status IS NOT NULL AND case_action IS NOT NULL AND case_done_at IS NULL
+                    ORDER BY t, id LIMIT $lim", r => list.Add(ReadEvent(r)), ("$lim", limit));
+            return list;
         }
 
         /// <summary>Diagnostic facts of a check that did not decide (retry). Not audited: no decision changed.</summary>
@@ -434,14 +452,15 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
 
         private const string EventCols = @"id, param_id, group_id, dir, t, status, check_result, cause, severity, facts_json,
             sp_before, sp_after, pv, tol, check_due, check_tries, ack_by, ack_at, rule_id, ruleset_id, ruleset_version,
-            case_id, case_action, created_at, updated_at";
+            case_id, case_action, case_done_at, created_at, updated_at";
 
         private static EvEvent ReadEvent(SqliteDataReader r) => new(
             r.GetInt64(0), r.GetInt64(1), L(r, 2), r.GetString(3)[0], Ms(r.GetInt64(4)),
             S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9),
             D(r, 10), D(r, 11), D(r, 12), D(r, 13),
             L(r, 14) is { } due ? Ms(due) : null, r.GetInt32(15), S(r, 16), L(r, 17) is { } ack ? Ms(ack) : null,
-            L(r, 18), r.GetInt64(19), r.GetInt32(20), L(r, 21), S(r, 22), Ms(r.GetInt64(23)), Ms(r.GetInt64(24)));
+            L(r, 18), r.GetInt64(19), r.GetInt32(20), L(r, 21), S(r, 22), L(r, 23) is { } cd ? Ms(cd) : null,
+            Ms(r.GetInt64(24)), Ms(r.GetInt64(25)));
 
         private const string CaseCols = @"id, scope, param_id, group_id, state, t_open, t_close, duration_sec, close_reason,
             open_event_id, close_event_id";

@@ -105,12 +105,13 @@
       "rules": [
         { "ord": 1, "code": "C7", "when": { "peer_opposite": true, "group_total_ok": true }, "then": { "status": "switchover", "check": "self_reset", "severity": "info", "cause": "swap {active_before}→{active_after}", "case": "switchover" }, "enabled": true },
         { "ord": 2, "code": "C1", "when": { "case_open": true, "dir_vs_case": "opposite", "pv_on_sp": true }, "then": { "status": "back_to_normal", "check": "paired", "case": "close" }, "enabled": true },
-        { "ord": 3, "code": "C6", "when": { "case_open": true, "dir_vs_case": "same" }, "then": { "status": "escalate", "severity": "{severity_by_dir}", "case": "attach" }, "enabled": true },
-        { "ord": 4, "code": "C2", "when": { "sp_changed": true, "sp_dir_matches": true, "pv_on_sp": true }, "then": { "status": "normal", "check": "self_reset", "case": "none" }, "enabled": true },
-        { "ord": 5, "code": "C3", "when": { "sp_changed": false, "pv_on_sp": true }, "then": { "status": "transient", "check": "self_reset", "case": "none" }, "enabled": true },
-        { "ord": 6, "code": "C4", "when": { "sp_changed": false, "pv_on_sp": false }, "then": { "status": "mismatch", "severity": "{severity_by_dir}", "case": "open" }, "enabled": true },
-        { "ord": 7, "code": "C8", "when": { "peer_opposite": false, "group_total_ok": false }, "then": { "status": "mismatch", "severity": "{severity_by_dir}", "case": "open" }, "enabled": true },
-        { "ord": 8, "code": "C5", "when": { "sp_changed": true, "pv_on_sp": false }, "then": { "status": "not_following", "severity": "{severity_by_dir}", "case": "open" }, "enabled": true }
+        { "ord": 3, "code": "C1g", "when": { "case_open": true, "dir_vs_case": "opposite", "group_total_restored": true }, "then": { "status": "back_to_normal", "check": "paired", "case": "close" }, "enabled": true, "description": "C1 ระดับกลุ่ม: ผลรวมกลุ่มกลับมาเท่าก่อนเปิด case (design 07 หัวข้อ 6)" },
+        { "ord": 4, "code": "C6", "when": { "case_open": true, "dir_vs_case": "same" }, "then": { "status": "escalate", "severity": "{severity_by_dir}", "case": "attach" }, "enabled": true },
+        { "ord": 5, "code": "C2", "when": { "sp_changed": true, "sp_dir_matches": true, "pv_on_sp": true }, "then": { "status": "normal", "check": "self_reset", "case": "none" }, "enabled": true },
+        { "ord": 6, "code": "C3", "when": { "sp_changed": false, "pv_on_sp": true }, "then": { "status": "transient", "check": "self_reset", "case": "none" }, "enabled": true },
+        { "ord": 7, "code": "C4", "when": { "sp_changed": false, "pv_on_sp": false }, "then": { "status": "mismatch", "severity": "{severity_by_dir}", "case": "open" }, "enabled": true },
+        { "ord": 8, "code": "C8", "when": { "peer_opposite": false, "group_total_ok": false }, "then": { "status": "mismatch", "severity": "{severity_by_dir}", "case": "open" }, "enabled": true },
+        { "ord": 9, "code": "C5", "when": { "sp_changed": true, "pv_on_sp": false }, "then": { "status": "not_following", "severity": "{severity_by_dir}", "case": "open" }, "enabled": true }
       ]
     }
   ],
@@ -143,7 +144,7 @@
       "code": "CHEM_DOSE_1_valve", "scope": "group", "pv_role": "valve_pct", "group": "CHEM_DOSE_1",
       "detector": "FIFO2_STD", "ruleset": "NO_SP", "tolerance_source": "SIGMA3", "sink": "LOG_ONLY",
       "severity": { "by_dir": { "+": "info", "-": "warning" } },
-      "settle": { "settle_sec": 300 },
+      "settle": { "settle_sec": 300, "case_timeout_sec": 86400 },
       "merge_sec": 300, "enabled": false, "description": "ตัวอย่างกลุ่มปั๊มเคมี A/B/C · ปิดไว้จนกว่าจะได้ tag จริง"
     }
   ]

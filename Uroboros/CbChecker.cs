@@ -83,14 +83,15 @@ namespace Uroboros
         IReadOnlyList<MemberView>? Members,  // null = equipment scope
         string? Aggregate,
         double? ActiveOn,
-        double? GroupTol);
+        double? GroupTol,
+        double? CaseTotalBefore = null);     // group total before the open case's opening event
 
     /// <summary>Facts in the rule vocabulary (cb_config.schema.json rule.when). null = not applicable / unknown.</summary>
     public sealed record CbFacts(
         bool? SpAvailable, bool? CanRetry, bool? SpChanged, char? SpDir, bool? SpDirMatches, bool? PvOnSp,
         bool CaseOpen, string? DirVsCase, int Tries,
         string? ActiveBefore, string? ActiveAfter, bool? PeerOpposite, bool? GroupTotalOk,
-        double? GroupTotalBefore, double? GroupTotalAfter)
+        double? GroupTotalBefore, double? GroupTotalAfter, bool? GroupTotalRestored = null)
     {
         /// <summary>Values the rule engine matches on (and templates can use).</summary>
         public Dictionary<string, object?> ToMatchMap() => new(StringComparer.Ordinal)
@@ -108,6 +109,7 @@ namespace Uroboros
             ["active_after"] = ActiveAfter,
             ["peer_opposite"] = PeerOpposite,
             ["group_total_ok"] = GroupTotalOk,
+            ["group_total_restored"] = GroupTotalRestored,
         };
     }
 
@@ -140,7 +142,7 @@ namespace Uroboros
             string? dirVsCase = i.CaseDir is { } cd ? (cd == i.Dir ? "same" : "opposite") : null;
 
             string? activeBefore = null, activeAfter = null;
-            bool? peerOpposite = null, groupTotalOk = null;
+            bool? peerOpposite = null, groupTotalOk = null, groupTotalRestored = null;
             double? totalBefore = null, totalAfter = null;
             if (i.Members is { } ms)
             {
@@ -157,10 +159,13 @@ namespace Uroboros
                 totalAfter = Total(ms, m => m.After, i.Aggregate, i.ActiveOn);
                 if (totalBefore is { } tb && totalAfter is { } ta && i.GroupTol is { } gt)
                     groupTotalOk = Math.Abs(ta - tb) <= gt;
+                // back to the level the group had before the open case started (group-level C1)
+                if (i.CaseTotalBefore is { } cb && totalAfter is { } ta2 && i.GroupTol is { } gt2)
+                    groupTotalRestored = Math.Abs(ta2 - cb) <= gt2;
             }
 
             return new CbFacts(spAvailable, canRetry, spChanged, spDir, spDirMatches, pvOnSp, caseOpen, dirVsCase, i.Tries,
-                activeBefore, activeAfter, peerOpposite, groupTotalOk, totalBefore, totalAfter);
+                activeBefore, activeAfter, peerOpposite, groupTotalOk, totalBefore, totalAfter, groupTotalRestored);
         }
 
         private static string? Active(IReadOnlyList<MemberView> ms, Func<MemberView, double?> v, double on)
@@ -255,7 +260,8 @@ namespace Uroboros
 
     // ------------------------------------------------------------------ checker
 
-    public sealed record CheckOutcome(long EventId, string Kind /* verdict | retry | skipped */, CbVerdict? Verdict, CbFacts? Facts, string? Note);
+    public sealed record CheckOutcome(long EventId, string Kind /* verdict | retry */, CbVerdict? Verdict, CbFacts? Facts, string? Note,
+                                      CaseOutcome? Case = null);
 
     /// <summary>
     /// Checker box. Built from one registry snapshot (rebuild on registry change). Not thread-safe per instance;
@@ -275,10 +281,15 @@ namespace Uroboros
         private readonly CbRuntimeStore _rt;
         private readonly Func<DateTimeOffset> _now;
         private readonly Dictionary<long, ITolerance> _tolerances = new();
+        private readonly CbCaseBox? _cases;
 
-        public CbChecker(CbRegistrySnapshot snapshot, CbInputBox input, CbRuntimeStore runtime, Func<DateTimeOffset>? now = null)
+        /// <param name="cases">Case box applied in the same transaction as each verdict, so the next event's
+        /// case facts already see it. Null = verdicts only (case actions stay pending for CbCaseBox.ApplyPending).</param>
+        public CbChecker(CbRegistrySnapshot snapshot, CbInputBox input, CbRuntimeStore runtime, Func<DateTimeOffset>? now = null,
+                         CbCaseBox? cases = null)
         {
             _s = snapshot;
+            _cases = cases;
             _input = input;
             _rt = runtime;
             _now = now ?? (() => DateTimeOffset.UtcNow);
@@ -396,11 +407,18 @@ namespace Uroboros
             // open case of this param (another one than the event's own)
             var open = _rt.GetOpenCase(p.Id);
             char? caseDir = null;
-            if (open != null && open.OpenEventId != e.Id) caseDir = _rt.GetEvent(open.OpenEventId)?.Dir;
+            double? caseTotalBefore = null;
+            if (open != null && open.OpenEventId != e.Id && _rt.GetEvent(open.OpenEventId) is { } oe)
+            {
+                caseDir = oe.Dir;
+                if (oe.FactsJson != null && JsonNode.Parse(oe.FactsJson) is JsonObject of
+                    && of["group_total_before"] is JsonValue tbv && tbv.TryGetValue<double>(out var tbd))
+                    caseTotalBefore = tbd;
+            }
 
             var facts = CbFactsBuilder.Build(new FactsInput(
                 e.Dir, e.CheckTries, Int(settle, "max_tries", 0), p.SpSignalId is not null,
-                e.SpBefore, spNow, pvNow, tol, caseDir, members, g?.Aggregate, g?.ActiveOn, groupTol));
+                e.SpBefore, spNow, pvNow, tol, caseDir, members, g?.Aggregate, g?.ActiveOn, groupTol, caseTotalBefore));
 
             var ruleset = _s.Rulesets.Single(r => r.Id == p.RulesetId);
             var rules = CbRuleEngine.Load(_s, ruleset.Id);
@@ -426,11 +444,15 @@ namespace Uroboros
                 return new CheckOutcome(e.Id, "retry", verdict, facts, $"retry #{e.CheckTries + 1}");
             }
 
-            _rt.Run(u => u.ApplyVerdict(e.Id, new EventVerdict(
-                verdict.Status, verdict.Check, verdict.Cause, verdict.Severity, verdict.RuleId,
-                FactsJson: factsJson, SpAfter: spNow, Pv: pvNow, Tol: tol,
-                CaseAction: verdict.CaseAction, RulesetVersion: ruleset.Version), By));
-            return new CheckOutcome(e.Id, "verdict", verdict, facts, null);
+            var caseOutcome = _rt.Run(u =>
+            {
+                u.ApplyVerdict(e.Id, new EventVerdict(
+                    verdict.Status, verdict.Check, verdict.Cause, verdict.Severity, verdict.RuleId,
+                    FactsJson: factsJson, SpAfter: spNow, Pv: pvNow, Tol: tol,
+                    CaseAction: verdict.CaseAction, RulesetVersion: ruleset.Version), By);
+                return _cases?.Apply(u, e.Id);
+            });
+            return new CheckOutcome(e.Id, "verdict", verdict, facts, null, caseOutcome);
         }
 
         /// <summary>σ̂ of several triggers (independent lines/pumps): √Σσ̂².</summary>

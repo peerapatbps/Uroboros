@@ -137,7 +137,8 @@
             "case_open":      { "type": "boolean" },
             "dir_vs_case":    { "enum": ["same", "opposite"] },
             "peer_opposite":  { "type": "boolean" },
-            "group_total_ok": { "type": "boolean" }
+            "group_total_ok": { "type": "boolean" },
+            "group_total_restored": { "type": "boolean" }
           }
         },
         "then": {
@@ -192,7 +193,8 @@
           "properties": {
             "settle_sec": { "type": "integer", "minimum": 0 },
             "retry_sec":  { "type": "integer", "minimum": 1 },
-            "max_tries":  { "type": "integer", "minimum": 0 }
+            "max_tries":  { "type": "integer", "minimum": 0 },
+            "case_timeout_sec": { "type": "integer", "minimum": 1, "description": "close an open case as timeout after this long; absent = never" }
           }
         },
         "merge_sec": { "type": "integer", "minimum": 0 },
