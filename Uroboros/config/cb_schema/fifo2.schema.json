@@ -8,6 +8,7 @@
     "k":           { "type": "number", "exclusiveMinimum": 0 },
     "window":      { "type": "integer", "minimum": 2, "maximum": 10000 },
     "for_polls":   { "type": "integer", "minimum": 1, "maximum": 100 },
-    "sigma_floor": { "type": "number", "minimum": 0 }
+    "sigma_floor": { "type": "number", "minimum": 0, "description": "fixed sigma floor; absent = 1.001 * delta / k from the seed (delta = 1st percentile of non-zero |diff|)" },
+    "stale_sec":   { "type": "number", "exclusiveMinimum": 0, "default": 180, "description": "gap longer than this drops the baseline and re-seeds (FSNL)" }
   }
 }

@@ -82,7 +82,7 @@
     }
   ],
   "detectors": [
-    { "code": "FIFO2_STD", "slot_type": "fifo2", "params": { "k": 3, "window": 29, "for_polls": 2 }, "description": "ผล replay 2026-11-26" }
+    { "code": "FIFO2_STD", "slot_type": "fifo2", "params": { "k": 3, "window": 29, "for_polls": 2, "stale_sec": 180 }, "description": "ผล replay 2026-11-26" }
   ],
   "rulesets": [
     {
