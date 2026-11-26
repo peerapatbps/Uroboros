@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AQ2 · การเลือกแบบจำลองตรวจจับการเปลี่ยนแปลง</title>
+<style>
+:root{--ink:#1d2330;--mute:#5f6675;--line:#d9dde4;--bg:#f6f7f9;--card:#fff;--f1:#9aa0a6;--f2:#1a73e8;--ca:#d93025;--ok:#188038;--warn:#b06000;--okbg:#e6f4ea;--badbg:#fce8e6;--midbg:#fef7e0;--accbg:#e8f0fe}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#2b2f36;font-family:"Leelawadee UI",Tahoma,"Segoe UI",sans-serif;color:var(--ink)}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{flex:none;width:1280px;height:720px;background:var(--bg);position:relative;transform-origin:center;overflow:hidden;border-radius:6px}
+.slide{position:absolute;inset:0;padding:48px 64px 70px;opacity:0;pointer-events:none;transition:opacity .45s}
+.slide.on{opacity:1;pointer-events:auto}
+h1{font-size:44px;font-weight:600;margin:0 0 10px;line-height:1.25}
+h2{font-size:32px;font-weight:600;margin:0 0 18px}
+.sub{font-size:20px;color:var(--mute)}
+.k{font-size:15px;color:var(--mute);text-transform:none}
+.f{opacity:0;transform:translateY(12px);transition:opacity .4s,transform .4s}
+.f.in{opacity:1;transform:none}
+.row{display:flex;gap:16px;align-items:stretch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:14px;font-weight:600}
+.btn{font:inherit;font-size:15px;padding:6px 14px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer}
+.btn.on{background:var(--accbg);border-color:var(--f2);color:var(--f2)}
+canvas{display:block;background:#fff;border:1px solid var(--line);border-radius:10px}
+#nav{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;color:var(--mute);font-size:14px}
+#dots span{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c8ccd3;margin:0 4px;cursor:pointer}
+#dots span.on{background:var(--f2)}
+table.t{border-collapse:collapse;font-size:16px;width:100%}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+table.t th{color:var(--mute);font-weight:600;font-size:14px}
+.big{font-size:40px;font-weight:700}
+.box{background:#fff;border:2px solid var(--line);border-radius:12px;padding:12px 14px;text-align:center;min-width:150px;transition:border-color .3s,background .3s}
+.box.lit{border-color:var(--f2);background:var(--accbg)}
+.arrow{align-self:center;font-size:28px;color:var(--mute)}
+.mono{font-family:Consolas,"Courier New",monospace}
+.log td{font-family:Consolas,"Courier New",monospace;font-size:15px}
+.flash{animation:fl 1.2s}
+@keyframes fl{0%{background:#fff3bf}100%{background:transparent}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<!-- 1 -->
+<section class="slide" data-title="ปก">
+  <div style="margin-top:150px">
+    <div class="k" style="font-size:18px;margin-bottom:12px">Uroboros · Aquadat2 · 26 พ.ย. 2026</div>
+    <h1>การเลือกแบบจำลองทางคณิตศาสตร์<br>สำหรับตรวจจับการเปลี่ยนแปลงของ flow</h1>
+    <div class="sub" style="margin-top:14px">เปรียบเทียบ fifo1 · fifo2 · canary — ข้อดีข้อเสีย และเกณฑ์การออกแบบ</div>
+    <div class="sub" style="margin-top:40px;font-size:16px">ข้อมูล AQ2 SCADA ราย 1 นาที 18–26 พ.ย. 2026 (7.4 วัน) · RW1, RW2, TPS</div>
+    <div class="sub" style="margin-top:8px;font-size:14px">กด → หรือ Space เพื่อไปต่อ</div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide" data-title="โจทย์">
+  <h2>โจทย์: แบบจำลองเป็นแค่ trigger ไม่ใช่ตัวตัดสิน</h2>
+  <div class="row" id="pipe" style="margin-top:40px;gap:10px">
+    <div class="box" data-i="0"><b>AQ2 SCADA</b><div class="k">flow ทุก 1 นาที</div></div><div class="arrow">→</div>
+    <div class="box" data-i="1"><b>Detector</b><div class="k">fifo2 · z-score</div></div><div class="arrow">→</div>
+    <div class="box" data-i="2"><b>Checker</b><div class="k">setpoint vs actual</div></div><div class="arrow">→</div>
+    <div class="box" data-i="3"><b>Event log</b><div class="k">critical / warning · ack</div></div><div class="arrow">→</div>
+    <div class="box" data-i="4"><b>Case → KPI</b><div class="k">time2 − time1</div></div>
+  </div>
+  <div class="row" style="margin-top:36px">
+    <div class="card f" style="flex:1"><div class="k">Detector ส่งออกแค่</div><div class="mono" style="font-size:26px;margin-top:6px">"RW1_flow", "−", 13:58</div><div class="k" style="margin-top:8px">พารามิเตอร์ + ทิศ + เวลา</div></div>
+    <div class="card f" style="flex:1"><div class="k">ไม่ต้องทำ</div><div style="font-size:20px;margin-top:6px">ให้ alarm ค้าง · รู้สาเหตุ · รอ ack</div><div class="k" style="margin-top:8px">ชั้น log เป็นคนถือสถานะ</div></div>
+    <div class="card f" style="flex:1"><div class="k">ต้องทำให้ได้</div><div style="font-size:20px;margin-top:6px">ไว · trigger เท็จน้อย · ตามระดับใหม่ได้</div><div class="k" style="margin-top:8px">TPS peak/off-peak ต่างกันทุกวัน</div></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide" data-title="z-score">
+  <h2>หลักการ rolling z-score</h2>
+  <div class="row" style="gap:28px">
+    <div style="flex:1.1">
+      <div style="font-size:21px;line-height:1.9">
+        <div class="f">ทุกนาที เทียบค่าใหม่ x กับ <b>window 29 ค่าก่อนหน้า</b></div>
+        <div class="f mono" style="font-size:20px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:6px 0">z = (x − mean) / max(σ, σ_floor)</div>
+        <div class="f">|z| ≥ 3 → <span class="pill" style="background:#fde3c3;color:#8a4b00">outlier</span></div>
+        <div class="f">σ_floor = 1.001·δ/k จากความละเอียดสัญญาณ <b>ไม่ใช้ % คงที่</b></div>
+        <div class="f">seed 30 ค่าตอนเริ่ม → ตรวจจับได้ทันที</div>
+      </div>
+    </div>
+    <div style="flex:1" class="f">
+      <table class="t">
+        <tr><th></th><th>เข้า window</th><th>เริ่มเตือนเมื่อ</th></tr>
+        <tr><td><span class="pill" style="background:#eceff1;color:#4a5056">fifo1</span></td><td>ทุกค่า</td><td>outlier 1 จุด</td></tr>
+        <tr><td><span class="pill" style="background:var(--accbg);color:var(--f2)">fifo2</span></td><td>ทุกค่า</td><td>outlier 2 จุดติดกัน</td></tr>
+        <tr><td><span class="pill" style="background:var(--badbg);color:var(--ca)">canary</span></td><td>เฉพาะค่าปกติ</td><td>outlier ≥ 4 ใน 6 จุด<br><span class="k">ครบ 40 นาที → รับระดับใหม่</span></td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide" data-title="RW demo" data-anim="rw">
+  <h2>ดูของจริง: RW1 สาย A · 23 พ.ย. flow ตก 4.3 → 0.4 m³/s</h2>
+  <div class="row" style="align-items:center;margin-bottom:10px">
+    <button class="btn" data-v="fifo1">fifo1</button><button class="btn on" data-v="fifo2">fifo2</button><button class="btn" data-v="canary">canary</button>
+    <button class="btn" id="rwPlay" style="margin-left:16px">▶ เล่น</button>
+    <span id="rwNow" class="mono" style="font-size:18px;margin-left:10px"></span>
+    <span id="rwSay" style="font-size:17px;margin-left:14px;color:var(--mute)"></span>
+  </div>
+  <canvas id="rwC" width="1150" height="470"></canvas>
+</section>
+
+<!-- 5 -->
+<section class="slide" data-title="TPS" data-anim="tps">
+  <h2>TPS เปลี่ยนการจ่ายตามรอบ: ทำไม canary ไม่เหมาะ</h2>
+  <div class="row" style="align-items:center;margin-bottom:10px">
+    <button class="btn" id="tpsPlay">▶ เล่น</button>
+    <span id="tpsNow" class="mono" style="font-size:18px;margin-left:10px"></span>
+    <span class="k" style="margin-left:14px;font-size:16px">peak ~45,000 → off-peak ~27,000 m³/h · ระดับแต่ละวันไม่เท่ากัน</span>
+  </div>
+  <canvas id="tpsC" width="1150" height="415"></canvas>
+  <div class="row" style="margin-top:10px;font-size:17px">
+    <div style="flex:1"><b style="color:var(--f2)">fifo2</b> window รับค่าใหม่ แถบตามระดับใหม่ภายในไม่กี่นาที → พร้อมจับการเปลี่ยนครั้งถัดไป</div>
+    <div style="flex:1"><b style="color:var(--ca)">canary</b> ไม่รับ outlier เข้า window → baseline ล็อกที่ระดับเดิม เตือนค้างจนครบ 40 นาที</div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide" data-title="เกณฑ์">
+  <h2>เกณฑ์การออกแบบ (design criteria)</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;font-size:18px">
+    <div class="card f"><b>D1</b> จับเหตุจริงได้ครบ</div>
+    <div class="card f"><b>D2</b> ไว: ช้ามัธยฐาน ≤ 2 นาที</div>
+    <div class="card f"><b>D3</b> trigger เท็จ ≤ ~1–2/วัน/tag · รวม ≤ 1/10 นาที (ISA-18.2)</div>
+    <div class="card f"><b>D4</b> ตามการเปลี่ยนที่ตั้งใจสั่งได้ ไม่ล็อก baseline</div>
+    <div class="card f"><b>D5</b> ไม่ใช้เกณฑ์ % คงที่</div>
+    <div class="card f"><b>D6</b> operator อธิบายได้</div>
+    <div class="card f"><b>D7</b> พอร์ตเป็น C# และทดสอบซ้ำได้</div>
+    <div class="card f"><b>D8</b> ตั้งค่าใน config ไม่แก้โค้ด</div>
+    <div class="card f"><b>D9</b> ภาระ API ต่ำ (1 ครั้ง/นาที)</div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide" data-title="ผล" data-anim="bars">
+  <h2>ผลการทดสอบ (5 tag: RW1 A/B, RW2 C/D, TPS)</h2>
+  <div class="row">
+    <div style="flex:1.5"><canvas id="barC" width="720" height="420"></canvas></div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+      <div class="card f"><div class="k">จับเหตุจริง</div><div class="big">5/5 <span class="k">ทุกแบบ</span></div></div>
+      <div class="card f"><div class="k">ช้า (มัธยฐาน)</div><div style="font-size:26px;font-weight:700"><span style="color:var(--f1)">1</span> · <span style="color:var(--f2)">2</span> · <span style="color:var(--ca)">4</span> นาที</div><div class="k">fifo1 · fifo2 · canary</div></div>
+      <div class="card f"><div class="k">alarm ค้าง (มัธยฐาน)</div><div style="font-size:26px;font-weight:700"><span style="color:var(--f1)">3.7</span> · <span style="color:var(--f2)">1.0</span> · <span style="color:var(--ca)">26</span> นาที</div><div class="k">ค้างนาน = ดีถ้าเป็นเหตุจริง แย่ถ้าเป็นการเปลี่ยนที่สั่ง</div></div>
+      <div class="card f"><div class="k">robust (MAD)</div><div style="font-size:18px">เตือนเท็จเพิ่มเป็น 14/วัน → ไม่ใช้</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide" data-title="scorecard">
+  <h2>เทียบกับเกณฑ์</h2>
+  <table class="t" id="score" style="font-size:19px">
+    <tr><th style="width:44%">เกณฑ์</th><th>fifo1</th><th>fifo2</th><th>canary</th></tr>
+    <tr class="f"><td>D1 จับเหตุครบ</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr class="f"><td>D2 ไว ≤ 2 นาที</td><td>✓</td><td>✓</td><td>✗ 4 นาที</td></tr>
+    <tr class="f"><td>D3 trigger เท็จต่ำ</td><td>✗ 65/วัน</td><td>✓ 6/วัน</td><td>✓ 6/วัน</td></tr>
+    <tr class="f"><td>D4 ตามการเปลี่ยนที่สั่ง</td><td>✓</td><td>✓</td><td>✗ ล็อก 40 นาที</td></tr>
+    <tr class="f"><td>D5–D9 (ไม่ใช้ %, อธิบายได้, พอร์ต, config, API)</td><td>✓</td><td>✓</td><td>△ พารามิเตอร์มาก</td></tr>
+  </table>
+  <div class="card f" style="margin-top:20px;border:2px solid var(--f2);font-size:22px">
+    <b>เลือก fifo2</b> (k = 3, window 29, for_polls = 2) เป็นตัว trigger · การค้างของ alarm และการจับคู่เหตุย้ายไปอยู่ที่ event log
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide" data-title="event log" data-anim="log">
+  <h2>หลังได้ trigger: event log จับคู่เหตุ และคิดเวลาแก้ไข</h2>
+  <div class="row" style="align-items:center;margin-bottom:12px">
+    <button class="btn" id="logPlay">▶ เล่นตัวอย่าง: ปั๊มทริปแล้วเอาปั๊มขึ้น</button>
+    <span id="logSay" style="font-size:18px;margin-left:12px;color:var(--mute)"></span>
+  </div>
+  <table class="t log" id="logT">
+    <tr><th>ID</th><th>param</th><th>dir</th><th>time</th><th>status</th><th>check</th><th>cause</th></tr>
+  </table>
+  <div class="row" style="margin-top:18px">
+    <div class="card" id="caseCard" style="flex:1;font-size:18px;opacity:.35;transition:opacity .4s">Case #1 · <span id="caseState">–</span></div>
+    <div class="card f" style="flex:1.4;font-size:17px">สลับอุปกรณ์ AB → BC: A "−" + C "+" ในกลุ่มเดียวกัน, ผลรวมคงเดิม → <b>switchover</b> ไม่ค้าง case</div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-title="ถัดไป">
+  <h2>ขั้นต่อไป</h2>
+  <div style="font-size:22px;line-height:2">
+    <div class="f">1. Config registry (ตาราง cb_*) + import/export cb_config.json</div>
+    <div class="f">2. Detector box: fifo2 ใน C# + unit test เทียบผล Python replay</div>
+    <div class="f">3. Input · Checker · Case box ตาม connector box design</div>
+    <div class="f">4. Shadow run 1–2 วัน (log อย่างเดียว) → เปิดแจ้งเตือนจริง</div>
+    <div class="f">5. KPI จากเวลาแก้ไข (time2 − time1)</div>
+  </div>
+  <div class="k f" style="margin-top:24px;font-size:16px">ข้อจำกัด: ข้อมูล 7.4 วัน · เหตุติดป้ายด้วยมือ · DPS และแรงดัน P6 ต้องใช้แบบจำลองอื่น · k ต่อ param ปรับใน config ได้ (k = 4 น่าทดสอบต่อ)</div>
+</section>
+
+<div id="nav"><span id="ttl"></span><span id="dots"></span><span id="pg"></span></div>
+</div></div>
+
+<script>
+const RW={"t":["13:44","13:45","13:46","13:47","13:48","13:49","13:50","13:51","13:52","13:53","13:54","13:55","13:56","13:57","13:58","13:59","14:00","14:01","14:02","14:03","14:04","14:05","14:06","14:07","14:08","14:09","14:10","14:11","14:12","14:13","14:14","14:15","14:16","14:17","14:18","14:19","14:20","14:21","14:22","14:23","14:24","14:25","14:26","14:27","14:28","14:29","14:30","14:31","14:32","14:33","14:34","14:35","14:36","14:37","14:38","14:39","14:40"],"v":[4.469,4.407,4.378,4.362,4.369,4.405,4.309,4.367,4.356,4.272,4.373,4.262,4.273,3.661,1.613,0.556,0.422,0.38,0.358,0.349,0.386,0.426,0.466,0.517,0.554,0.594,0.651,0.606,0.45,0.395,0.368,0.357,0.368,0.424,0.448,0.428,0.813,1.851,3.381,3.893,4.315,4.323,4.353,4.413,4.365,4.412,4.353,4.316,4.326,4.451,4.398,4.324,4.41,4.264,4.411,4.432,4.321],"fifo1":{"c":[4.324,4.324,4.328,4.327,4.328,4.329,4.333,4.351,4.36,4.363,4.362,4.365,4.36,4.357,4.332,4.239,4.106,3.969,3.835,3.698,3.561,3.423,3.282,3.149,3.015,2.884,2.754,2.63,2.5,2.365,2.225,2.085,1.947,1.809,1.673,1.537,1.403,1.28,1.194,1.163,1.147,1.148,1.15,1.174,1.271,1.402,1.539,1.676,1.813,1.95,2.09,2.227,2.36,2.494,2.622,2.754,2.884],"lo":[3.952,3.951,3.952,3.953,3.953,3.954,3.956,4.135,4.193,4.203,4.197,4.208,4.195,4.185,3.915,2.693,1.57,0.737,0.059,-0.517,-1.016,-1.445,-1.811,-2.133,-2.408,-2.645,-2.847,-3.019,-3.166,-3.305,-3.415,-3.502,-3.562,-3.589,-3.574,-3.515,-3.43,-3.258,-3.013,-2.866,-2.771,-2.782,-2.793,-2.921,-3.188,-3.345,-3.449,-3.496,-3.498,-3.466,-3.418,-3.337,-3.226,-3.099,-2.941,-2.769,-2.58],"hi":[4.696,4.697,4.703,4.701,4.703,4.705,4.71,4.567,4.527,4.522,4.526,4.522,4.526,4.529,4.749,5.785,6.641,7.201,7.611,7.913,8.138,8.291,8.376,8.431,8.438,8.412,8.354,8.278,8.167,8.035,7.864,7.673,7.456,7.207,6.92,6.588,6.235,5.819,5.401,5.192,5.064,5.079,5.093,5.269,5.729,6.149,6.527,6.849,7.124,7.366,7.598,7.792,7.946,8.088,8.186,8.277,8.348],"z":[1.2,0.7,0.4,0.3,0.3,0.6,-0.2,0.2,-0.1,-1.7,0.2,-2.0,-1.6,-12.1,-19.6,-7.1,-4.4,-3.3,-2.8,-2.4,-2.1,-1.8,-1.7,-1.5,-1.4,-1.2,-1.1,-1.1,-1.1,-1.0,-1.0,-0.9,-0.9,-0.8,-0.7,-0.7,-0.4,0.4,1.6,2.0,2.4,2.4,2.4,2.4,2.1,1.9,1.7,1.5,1.4,1.4,1.3,1.1,1.1,0.9,1.0,0.9,0.8],"o":[0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"a":[0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"fifo2":{"c":[4.324,4.324,4.328,4.327,4.328,4.329,4.333,4.351,4.36,4.363,4.362,4.365,4.36,4.357,4.332,4.239,4.106,3.969,3.835,3.698,3.561,3.423,3.282,3.149,3.015,2.884,2.754,2.63,2.5,2.365,2.225,2.085,1.947,1.809,1.673,1.537,1.403,1.28,1.194,1.163,1.147,1.148,1.15,1.174,1.271,1.402,1.539,1.676,1.813,1.95,2.09,2.227,2.36,2.494,2.622,2.754,2.884],"lo":[3.952,3.951,3.952,3.953,3.953,3.954,3.956,4.135,4.193,4.203,4.197,4.208,4.195,4.185,3.915,2.693,1.57,0.737,0.059,-0.517,-1.016,-1.445,-1.811,-2.133,-2.408,-2.645,-2.847,-3.019,-3.166,-3.305,-3.415,-3.502,-3.562,-3.589,-3.574,-3.515,-3.43,-3.258,-3.013,-2.866,-2.771,-2.782,-2.793,-2.921,-3.188,-3.345,-3.449,-3.496,-3.498,-3.466,-3.418,-3.337,-3.226,-3.099,-2.941,-2.769,-2.58],"hi":[4.696,4.697,4.703,4.701,4.703,4.705,4.71,4.567,4.527,4.522,4.526,4.522,4.526,4.529,4.749,5.785,6.641,7.201,7.611,7.913,8.138,8.291,8.376,8.431,8.438,8.412,8.354,8.278,8.167,8.035,7.864,7.673,7.456,7.207,6.92,6.588,6.235,5.819,5.401,5.192,5.064,5.079,5.093,5.269,5.729,6.149,6.527,6.849,7.124,7.366,7.598,7.792,7.946,8.088,8.186,8.277,8.348],"z":[1.2,0.7,0.4,0.3,0.3,0.6,-0.2,0.2,-0.1,-1.7,0.2,-2.0,-1.6,-12.1,-19.6,-7.1,-4.4,-3.3,-2.8,-2.4,-2.1,-1.8,-1.7,-1.5,-1.4,-1.2,-1.1,-1.1,-1.1,-1.0,-1.0,-0.9,-0.9,-0.8,-0.7,-0.7,-0.4,0.4,1.6,2.0,2.4,2.4,2.4,2.4,2.1,1.9,1.7,1.5,1.4,1.4,1.3,1.1,1.1,0.9,1.0,0.9,0.8],"o":[0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"a":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"canary":{"c":[4.344,4.351,4.357,4.355,4.357,4.356,4.358,4.358,4.36,4.363,4.362,4.365,4.36,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.357,4.354,4.355,4.353,4.353,4.357,4.36,4.36,4.358,4.352,4.356,4.356,4.355,4.356,4.357,4.359,4.361],"lo":[4.153,4.153,4.175,4.181,4.187,4.188,4.189,4.187,4.193,4.203,4.197,4.208,4.195,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.185,4.182,4.183,4.184,4.183,4.194,4.196,4.196,4.193,4.207,4.201,4.201,4.199,4.198,4.2,4.2,4.197],"hi":[4.534,4.548,4.54,4.528,4.527,4.524,4.528,4.528,4.527,4.522,4.526,4.522,4.526,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.529,4.527,4.527,4.521,4.524,4.52,4.524,4.525,4.524,4.497,4.511,4.511,4.51,4.515,4.513,4.518,4.525],"z":[2.0,0.9,0.3,0.1,0.2,0.9,-0.9,0.2,-0.1,-1.7,0.2,-2.0,-1.6,-12.1,-47.8,-66.2,-68.5,-69.2,-69.6,-69.8,-69.1,-68.4,-67.7,-66.9,-66.2,-65.5,-64.5,-65.3,-68.0,-69.0,-69.5,-69.6,-69.4,-68.5,-68.1,-68.4,-61.7,-43.6,-17.0,-8.1,-0.7,-0.5,-0.0,1.1,0.2,1.0,-0.1,-0.8,-0.6,2.0,0.8,-0.6,1.1,-1.7,1.0,1.4,-0.7],"o":[0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"a":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}};
+const TPS={"t":["23:35","23:36","23:37","23:38","23:39","23:40","23:41","23:42","23:43","23:44","23:45","23:46","23:47","23:48","23:49","23:50","23:51","23:52","23:53","23:54","23:55","23:56","23:57","23:58","23:59","00:00","00:01","00:02","00:03","00:04","00:05","00:06","00:07","00:08","00:09","00:10","00:11","00:12","00:13","00:14","00:15","00:16","00:17","00:18","00:19","00:20","00:21","00:22","00:23","00:24","00:25","00:26","00:27","00:28","00:29","00:30","00:31","00:32","00:33","00:34","00:35","00:36","00:37","00:38","00:39","00:40","00:41","00:42","00:43","00:44","00:45","00:46","00:47","00:48","00:49","00:50","00:51","00:52","00:53","00:54","00:55","00:56","00:57","00:58","00:59","01:00","01:01","01:02","01:03","01:04","01:05","01:06","01:07","01:08","01:09","01:10"],"v":[39214,39301,39366,38954,39106,38976,38780,39323,39280,38932,38889,39041,38976,39258,38715,39410,38845,38672,38563,38563,39062,39106,38672,37891,37435,37348,36502,34201,32682,30295,29557,28646,28212,28516,28212,28255,28429,28776,28646,28234,28451,28299,28863,28863,29384,29709,30035,29449,29384,28906,28906,28950,29210,29340,28971,29210,29536,29514,29644,29319,29644,29536,29861,29514,29926,29319,29753,29622,29861,29666,29514,29557,29709,29731,29644,29492,29709,29774,29427,29861,29601,29601,29492,30100,29818,29861,29601,29319,29839,29297,30035,29449,29492,29818,29861,29601],"fifo2":{"c":[38991,38965,38958,38983,38972,38962,38963,38952,38960,38970,38975,38987,38968,38965,38979,38990,39001,39008,39005,38972,38961,38971,38988,38974,38938,38886,38831,38755,38583,38382,38074,37738,37368,36998,36633,36262,35899,35523,35161,34806,34439,34073,33705,33347,33007,32661,32346,32048,31734,31418,31067,30716,30380,30081,29802,29513,29262,29101,28992,28969,28961,28995,29041,29087,29132,29190,29221,29254,29288,29344,29386,29428,29452,29481,29493,29491,29472,29481,29494,29512,29545,29568,29581,29586,29625,29646,29658,29661,29649,29667,29655,29673,29658,29658,29654,29673],"lo":[37939,38055,38082,38100,38105,38124,38125,38111,38098,38091,38102,38147,38199,38198,38199,38262,38239,38266,38253,38241,38197,38215,38253,38221,37980,37623,37314,36773,35414,33856,31773,29945,28185,26589,25315,24131,23097,22245,21564,20932,20314,19830,19404,19166,18959,18964,19021,19164,19323,19569,19973,20548,21232,21969,22839,24010,25443,26493,27329,27431,27446,27447,27531,27543,27654,27737,27832,27860,27924,28083,28220,28437,28513,28594,28597,28599,28635,28635,28635,28719,28808,28912,28958,28976,29056,29119,29122,29130,29087,29128,29079,29064,29048,29046,29054,29093],"hi":[40042,39875,39834,39866,39839,39801,39801,39794,39822,39849,39848,39826,39738,39733,39760,39718,39763,39749,39757,39703,39724,39728,39722,39727,39897,40149,40349,40737,41751,42907,44375,45531,46552,47406,47950,48392,48701,48801,48757,48680,48563,48316,48007,47527,47055,46359,45672,44933,44145,43266,42162,40883,39529,38193,36765,35016,33080,31709,30654,30507,30476,30544,30551,30631,30610,30643,30609,30649,30652,30605,30551,30418,30391,30368,30389,30382,30309,30327,30354,30306,30283,30223,30205,30197,30194,30173,30193,30191,30212,30207,30232,30281,30269,30270,30254,30252],"o":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"a":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"r":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"canary":{"c":[41984,41984,41984,41984,41984,41984,41984,41984,41984,38970,38975,38987,38968,38965,38979,38990,39001,39008,39005,38972,38961,38971,38988,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,38974,29221,29254,29288,29344,29386,29428,29452,29481,29493,29491,29472,29481,29494,29512,29545,29568,29581,29586,29625,29646,29658,29661,29649,29667,29655,29673,29658,29658,29654,29673],"lo":[41256,41256,41256,41256,41256,41256,41256,41256,41256,38091,38102,38147,38199,38198,38199,38262,38239,38266,38253,38241,38197,38215,38253,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,38221,27832,27860,27924,28083,28220,28437,28513,28594,28597,28599,28635,28635,28635,28719,28808,28912,28958,28976,29056,29119,29122,29130,29087,29128,29079,29064,29048,29046,29054,29093],"hi":[42712,42712,42712,42712,42712,42712,42712,42712,42712,39849,39848,39826,39738,39733,39760,39718,39763,39749,39757,39703,39724,39728,39722,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,39727,30609,30649,30652,30605,30551,30418,30391,30368,30389,30382,30309,30327,30354,30306,30283,30223,30205,30197,30194,30173,30193,30191,30212,30207,30232,30281,30269,30270,30254,30252],"o":[1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"a":[1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"r":[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}};
+const COL={fifo1:'#9aa0a6',fifo2:'#1a73e8',canary:'#d93025'};
+
+// ------------------------------------------------ deck
+const S=[...document.querySelectorAll('.slide')];let cur=0,frag=0;
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720)*0.98;document.getElementById('stage').style.transform=`scale(${s})`;}
+addEventListener('resize',fit);fit();
+const dots=document.getElementById('dots');S.forEach((_,i)=>{const d=document.createElement('span');d.onclick=()=>go(i);dots.appendChild(d);});
+function frs(){return [...S[cur].querySelectorAll('.f')];}
+function go(i){stopAll();S[cur].classList.remove('on');cur=Math.max(0,Math.min(S.length-1,i));frag=0;
+  S[cur].classList.add('on');frs().forEach(e=>e.classList.remove('in'));
+  [...dots.children].forEach((d,k)=>d.classList.toggle('on',k==cur));
+  document.getElementById('ttl').textContent=S[cur].dataset.title||'';document.getElementById('pg').textContent=(cur+1)+' / '+S.length;
+  const a=S[cur].dataset.anim;if(a&&INIT[a])INIT[a]();
+  if(cur==1)pipeAnim();}
+function next(){const f=frs();if(frag<f.length){f[frag++].classList.add('in');}else go(cur+1);}
+function prev(){if(frag>0){frs()[--frag].classList.remove('in');}else go(cur-1);}
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();next();}if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();prev();}});
+let timers=[];function stopAll(){timers.forEach(clearInterval);timers=[];document.querySelectorAll('[id$=Play]').forEach(b=>b.textContent=b.textContent.replace('⏸ หยุด','▶ เล่น'));}
+
+function pipeAnim(){const bx=[...document.querySelectorAll('#pipe .box')];let k=0;bx.forEach(b=>b.classList.remove('lit'));
+  const t=setInterval(()=>{bx.forEach(b=>b.classList.remove('lit'));bx[k%bx.length].classList.add('lit');k++;},700);timers.push(t);}
+
+// ------------------------------------------------ chart helper
+function chart(ctx,o){ // o:{x0,y0,w,h,t,v,m,i,ymin,ymax,lane,label,win}
+  const {x0,y0,w,h,t,v,m,i}=o,n=t.length;const X=k=>x0+w*k/(n-1),Y=val=>y0+h-h*(Math.max(o.ymin,Math.min(o.ymax,val))-o.ymin)/(o.ymax-o.ymin);
+  ctx.save();ctx.font='13px "Leelawadee UI",Tahoma';ctx.fillStyle='#5f6675';ctx.textAlign='right';
+  for(let q=0;q<=4;q++){const val=o.ymin+(o.ymax-o.ymin)*q/4;ctx.fillText(o.fmt?o.fmt(val):val.toFixed(1),x0-8,Y(val)+4);ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(x0,Y(val));ctx.lineTo(x0+w,Y(val));ctx.stroke();}
+  ctx.textAlign='center';for(let k=0;k<n;k+=Math.ceil(n/9))ctx.fillText(t[k],X(k),y0+h+18);
+  if(o.win){const a=Math.max(0,i-29);ctx.fillStyle='rgba(120,124,135,.10)';ctx.fillRect(X(a),y0,X(Math.max(a,i-1))-X(a),h);}
+  ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();
+  ctx.fillStyle='rgba(26,115,232,.16)';ctx.beginPath();for(let k=0;k<=i;k++)ctx.lineTo(X(k),Y(m.hi[k]));for(let k=i;k>=0;k--)ctx.lineTo(X(k),Y(m.lo[k]));ctx.fill();
+  ctx.strokeStyle='#1a73e8';ctx.setLineDash([4,4]);ctx.beginPath();for(let k=0;k<=i;k++)ctx.lineTo(X(k),Y(m.c[k]));ctx.stroke();ctx.setLineDash([]);
+  ctx.strokeStyle='#1d2330';ctx.lineWidth=2;ctx.beginPath();for(let k=0;k<=i;k++)ctx.lineTo(X(k),Y(v[k]));ctx.stroke();
+  for(let k=0;k<=i;k++)if(m.o[k]){ctx.fillStyle='#f29900';ctx.beginPath();ctx.arc(X(k),Y(v[k]),4.5,0,7);ctx.fill();}
+  ctx.fillStyle='#1d2330';ctx.beginPath();ctx.arc(X(i),Y(v[i]),6,0,7);ctx.fill();
+  ctx.restore();
+  const ly=y0+h+28;ctx.fillStyle='#f1f3f4';ctx.fillRect(x0,ly,w,14);ctx.fillStyle=o.lane;
+  for(let k=0;k<=i;k++)if(m.a[k])ctx.fillRect(X(k),ly,Math.max(2,X(Math.min(k+1,n-1))-X(k)),14);
+  if(m.r)for(let k=0;k<=i;k++)if(m.r[k]){ctx.strokeStyle='#188038';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(X(k),y0);ctx.lineTo(X(k),ly+14);ctx.stroke();ctx.setLineDash([]);}
+  ctx.fillStyle='#5f6675';ctx.font='13px "Leelawadee UI",Tahoma';ctx.textAlign='right';ctx.fillText('alarm',x0-8,ly+12);
+  ctx.textAlign='left';ctx.font='bold 15px "Leelawadee UI",Tahoma';ctx.fillStyle=o.lane;ctx.fillText(o.label,x0+6,y0+18);
+  let on=0;for(let k=0;k<=i;k++)if(m.a[k]&&(k==0||!m.a[k-1]))on++;let dur=0;for(let k=0;k<=i;k++)dur+=m.a[k];
+  ctx.font='14px "Leelawadee UI",Tahoma';ctx.fillStyle='#5f6675';ctx.textAlign='right';ctx.fillText(`เริ่มเตือน ${on} ครั้ง · alarm เปิดรวม ${dur} นาที`,x0+w-6,y0+18);
+}
+function player(btnId,len,draw,ms){let i=0,t=null;const b=document.getElementById(btnId);
+  const set=k=>{i=k;draw(i);};
+  b.onclick=()=>{if(t){clearInterval(t);t=null;b.textContent='▶ เล่น';return;}if(i>=len-1)i=0;b.textContent='⏸ หยุด';
+    t=setInterval(()=>{if(i>=len-1){clearInterval(t);t=null;b.textContent='▶ เล่น';return;}set(i+1);},ms);timers.push(t);};
+  return set;}
+
+// ------------------------------------------------ RW
+let rwV='fifo2',rwSet=null,rwI=0;
+const INIT={};
+INIT.rw=()=>{const c=document.getElementById('rwC'),ctx=c.getContext('2d'),d=RW;const n=d.t.length;
+  const draw=i=>{rwI=i;ctx.clearRect(0,0,c.width,c.height);const m=d[rwV];
+    chart(ctx,{x0:60,y0:20,w:1070,h:380,t:d.t,v:d.v,m,i,ymin:-0.2,ymax:5.2,lane:COL[rwV],label:rwV,win:true});
+    document.getElementById('rwNow').textContent=d.t[i];
+    const z=m.z[i];document.getElementById('rwSay').textContent=`ค่า ${d.v[i].toFixed(2)} · mean ${m.c[i].toFixed(2)} · z ${z.toFixed(1)}`+(m.a[i]?' · alarm เปิด':'');};
+  rwSet=player('rwPlay',n,draw,330);
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-v]').forEach(q=>q.classList.remove('on'));b.classList.add('on');rwV=b.dataset.v;draw(rwI);});
+  draw(10);};
+
+// ------------------------------------------------ TPS
+INIT.tps=()=>{const c=document.getElementById('tpsC'),ctx=c.getContext('2d');const s0=Math.max(0,TPS.t.indexOf('23:45'));
+  const sl=a=>a.slice(s0);const d={t:sl(TPS.t),v:sl(TPS.v)};['fifo2','canary'].forEach(k=>{d[k]={};for(const f in TPS[k])d[k][f]=sl(TPS[k][f]);});
+  const n=d.t.length,fmt=v=>Math.round(v/1000)+'k';
+  const draw=i=>{ctx.clearRect(0,0,c.width,c.height);
+    chart(ctx,{x0:60,y0:10,w:1070,h:150,t:d.t,v:d.v,m:d.fifo2,i,ymin:20000,ymax:48000,lane:COL.fifo2,label:'fifo2',fmt});
+    chart(ctx,{x0:60,y0:232,w:1070,h:150,t:d.t,v:d.v,m:d.canary,i,ymin:20000,ymax:48000,lane:COL.canary,label:'canary',fmt});
+    document.getElementById('tpsNow').textContent=d.t[i];};
+  player('tpsPlay',n,draw,160);draw(4);};
+
+// ------------------------------------------------ bars
+INIT.bars=()=>{const c=document.getElementById('barC'),ctx=c.getContext('2d');
+  const tags=['RW1 A','RW1 B','RW2 C','RW2 D','TPS'];const V={fifo1:[11.2,11.7,14.5,11.5,16.0],fifo2:[0.42,1.08,1.48,0.14,2.90],canary:[0.55,1.22,1.07,0.14,3.05]};
+  let p=0;const t=setInterval(()=>{p=Math.min(1,p+0.04);ctx.clearRect(0,0,c.width,c.height);
+    const x0=50,y0=40,w=650,h=320,ymax=18;ctx.font='14px "Leelawadee UI",Tahoma';ctx.fillStyle='#5f6675';ctx.textAlign='left';ctx.fillText('เตือนเท็จ ครั้ง/วัน (ช่วงเดินปกติ)',x0,22);
+    for(let q=0;q<=6;q++){const yv=q*3,y=y0+h-h*yv/ymax;ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+w,y);ctx.stroke();ctx.textAlign='right';ctx.fillText(yv,x0-6,y+4);}
+    const gw=w/tags.length,bw=gw/4;
+    tags.forEach((tg,gi)=>{['fifo1','fifo2','canary'].forEach((v,vi)=>{const val=V[v][gi]*p,x=x0+gi*gw+bw*0.5+vi*bw,bh=h*val/ymax;
+      ctx.fillStyle=COL[v];ctx.fillRect(x,y0+h-bh,bw*0.9,bh);if(p==1){ctx.fillStyle='#1d2330';ctx.textAlign='center';ctx.font='12px "Leelawadee UI",Tahoma';ctx.fillText(V[v][gi].toFixed(1),x+bw*0.45,y0+h-bh-5);}});
+      ctx.fillStyle='#1d2330';ctx.textAlign='center';ctx.font='14px "Leelawadee UI",Tahoma';ctx.fillText(tg,x0+gi*gw+gw/2,y0+h+20);});
+    ['fifo1','fifo2','canary'].forEach((v,k)=>{ctx.fillStyle=COL[v];ctx.fillRect(x0+k*120,y0+h+40,14,14);ctx.fillStyle='#1d2330';ctx.textAlign='left';ctx.fillText(v,x0+k*120+20,y0+h+52);});
+    ctx.font='bold 15px "Leelawadee UI",Tahoma';ctx.textAlign='right';ctx.fillText('รวม: fifo1 65.0 · fifo2 6.0 · canary 6.0',x0+w,22);
+    if(p>=1)clearInterval(t);},30);timers.push(t);};
+
+// ------------------------------------------------ log
+INIT.log=()=>{const T=document.getElementById('logT');while(T.rows.length>1)T.deleteRow(1);
+  const say=document.getElementById('logSay'),cc=document.getElementById('caseCard'),cs=document.getElementById('caseState');cc.style.opacity=.35;cs.textContent='–';say.textContent='';
+  const steps=[
+    ()=>{say.textContent='13:58 detector: RW1_flow ลดลง';addRow(['ID1','RW1_flow','−','13:58','null','null','null']);},
+    ()=>{say.textContent='checker: SP ไม่เปลี่ยน (4.5) แต่ actual 0.4 → ไม่ตรง';setRow(1,['ID1','RW1_flow','−','13:58','mismatch','–','pump trip?']);cc.style.opacity=1;cs.innerHTML='<b style="color:#d93025">open</b> · open_event = ID1 · 13:58';},
+    ()=>{say.textContent='14:21 detector: RW1_flow เพิ่มขึ้น (เอาปั๊มขึ้น)';addRow(['ID3','RW1_flow','+','14:21','null','null','null']);},
+    ()=>{say.textContent='checker: case เปิดอยู่ ทิศตรงข้าม actual 4.48 ≈ SP 4.5 → จับคู่';setRow(2,['ID3','RW1_flow','+','14:21','back to normal','paired','ID1 + ID3 event has fixed']);cs.innerHTML='<b style="color:#188038">closed</b> · ID1 + ID3 · time2 − time1 = <b>23 นาที</b> → KPI';},
+  ];
+  function addRow(a){const r=T.insertRow();a.forEach(x=>{const c=r.insertCell();c.textContent=x;});r.classList.add('flash');}
+  function setRow(k,a){const r=T.rows[k];a.forEach((x,j)=>r.cells[j].textContent=x);r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash');}
+  const b=document.getElementById('logPlay');b.onclick=()=>{INIT.log();let k=0;steps[k++]();const t=setInterval(()=>{if(k>=steps.length){clearInterval(t);return;}steps[k++]();},1800);timers.push(t);};};
+
+go(0);
+</script>
+</body>
+</html>

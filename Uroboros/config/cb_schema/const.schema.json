@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "const: value source, fixed value stored in the registry (tests / values with no API)",
+  "type": "object",
+  "required": ["value"],
+  "additionalProperties": false,
+  "properties": {
+    "value": { "type": ["number", "string", "boolean", "null"] }
+  }
+}

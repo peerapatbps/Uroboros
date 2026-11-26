@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sigma: tolerance = k * sigma_hat of the detector window (sigma_hat = max(s, sigma_floor))",
+  "type": "object",
+  "required": ["k"],
+  "additionalProperties": false,
+  "properties": {
+    "k":           { "type": "number", "exclusiveMinimum": 0 },
+    "sigma_floor": { "type": "number", "minimum": 0 }
+  }
+}

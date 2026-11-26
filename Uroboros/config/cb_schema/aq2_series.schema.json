@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aq2_series: value source, AQ2 tag API series.php?tag=&from=&to= (seed / averages)",
+  "type": "object",
+  "required": ["base_url", "path", "seed_count"],
+  "additionalProperties": false,
+  "properties": {
+    "base_url":    { "type": "string", "pattern": "^https?://" },
+    "path":        { "type": "string", "minLength": 1 },
+    "seed_count":  { "type": "integer", "minimum": 1, "maximum": 10000 },
+    "range_hours": { "type": "number", "exclusiveMinimum": 0 },
+    "max_retries": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "timeout_ms":  { "type": "integer", "minimum": 100, "maximum": 120000 }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fifo2: detector, FIFO z-score over a sliding window; trigger after for_polls consecutive polls beyond k * sigma_hat",
+  "type": "object",
+  "required": ["k", "window", "for_polls"],
+  "additionalProperties": false,
+  "properties": {
+    "k":           { "type": "number", "exclusiveMinimum": 0 },
+    "window":      { "type": "integer", "minimum": 2, "maximum": 10000 },
+    "for_polls":   { "type": "integer", "minimum": 1, "maximum": 100 },
+    "sigma_floor": { "type": "number", "minimum": 0 }
+  }
+}

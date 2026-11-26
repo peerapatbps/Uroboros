@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "bellbeast: sink, POST payload to BellBeast (IoT room channel or a dedicated path)",
+  "type": "object",
+  "required": ["base_url"],
+  "additionalProperties": false,
+  "properties": {
+    "base_url":   { "type": "string", "pattern": "^https?://" },
+    "path":       { "type": "string", "pattern": "^/" },
+    "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 120000 }
+  }
+}

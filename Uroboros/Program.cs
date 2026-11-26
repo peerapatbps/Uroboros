@@ -2866,6 +2866,13 @@ public sealed class WebListener
                 return;
             }
 
+            // connector box registry: GET /api/cb/config, POST /api/cb/config/import[?dry=1]
+            if (CbHandlers.IsCbPath(path))
+            {
+                await CbHandlers.HandleAsync(hc, path, ct);
+                return;
+            }
+
             if (req.HttpMethod == "POST" && path == "/api/verify")
             {
                 await AqApiModule.HandleVerifyAsync(hc, _ctx, _aq, ct);

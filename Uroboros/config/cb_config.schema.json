@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cb_config.schema.json",
+  "title": "Connector box registry (cb_config.json)",
+  "description": "Whole-registry seed/export. Rows reference each other by code; FK mapping and params-per-slot-type checks run after this schema.",
+  "type": "object",
+  "required": ["format_version", "slot_types", "sources", "equipment", "signals", "groups", "detectors", "rulesets", "sinks", "params"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "const": 1 },
+    "slot_types": { "type": "array", "items": { "$ref": "#/$defs/slot_type" } },
+    "sources":    { "type": "array", "items": { "$ref": "#/$defs/slot_instance" } },
+    "equipment":  { "type": "array", "items": { "$ref": "#/$defs/equipment" } },
+    "signals":    { "type": "array", "items": { "$ref": "#/$defs/signal" } },
+    "groups":     { "type": "array", "items": { "$ref": "#/$defs/group" } },
+    "detectors":  { "type": "array", "items": { "$ref": "#/$defs/slot_instance" } },
+    "rulesets":   { "type": "array", "items": { "$ref": "#/$defs/ruleset" } },
+    "sinks":      { "type": "array", "items": { "$ref": "#/$defs/slot_instance" } },
+    "params":     { "type": "array", "items": { "$ref": "#/$defs/param" } }
+  },
+  "$defs": {
+    "code":     { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" },
+    "code_ref": { "type": ["string", "null"], "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" },
+    "text":     { "type": ["string", "null"], "maxLength": 500 },
+
+    "slot_type": {
+      "type": "object",
+      "required": ["code", "kind", "schema_file"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "kind": { "enum": ["value", "tolerance", "detector", "sink"] },
+        "schema_file": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+\\.schema\\.json$" },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "slot_instance": {
+      "type": "object",
+      "required": ["code", "slot_type", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "slot_type": { "$ref": "#/$defs/code" },
+        "params": { "type": "object" },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "equipment": {
+      "type": "object",
+      "required": ["code", "name", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "station": { "type": ["string", "null"], "maxLength": 64 },
+        "kind": { "enum": ["pump", "valve", "line", "station", "other"] },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "signal": {
+      "type": "object",
+      "required": ["code", "source", "role", "scale"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "equipment": { "$ref": "#/$defs/code_ref" },
+        "source": { "$ref": "#/$defs/code" },
+        "role": { "enum": ["pv", "sp", "valve_pct", "speed", "status"] },
+        "tag": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 },
+        "unit": { "type": ["string", "null"], "maxLength": 32 },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "group": {
+      "type": "object",
+      "required": ["code", "kind", "aggregate", "swap_window_sec", "members"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "kind": { "enum": ["redundant", "line"] },
+        "aggregate": { "enum": ["sum", "mean", "count_active"] },
+        "active_on": { "type": ["number", "null"] },
+        "swap_window_sec": { "type": "integer", "minimum": 0 },
+        "description": { "$ref": "#/$defs/text" },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["position", "equipment"],
+            "additionalProperties": false,
+            "properties": {
+              "position": { "type": "string", "pattern": "^[A-Za-z0-9]{1,8}$" },
+              "equipment": { "$ref": "#/$defs/code" }
+            }
+          }
+        }
+      }
+    },
+
+    "ruleset": {
+      "type": "object",
+      "required": ["code", "version", "rules"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "version": { "type": "integer", "minimum": 1 },
+        "description": { "$ref": "#/$defs/text" },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } }
+      }
+    },
+
+    "rule": {
+      "type": "object",
+      "required": ["ord", "code", "when", "then", "enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "ord": { "type": "integer", "minimum": 1 },
+        "code": { "$ref": "#/$defs/code" },
+        "enabled": { "type": "boolean" },
+        "description": { "$ref": "#/$defs/text" },
+        "when": {
+          "description": "AND of fact == value. Fact names = checker Facts (design 07 section 5.1). Empty object = always.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sp_available":   { "type": "boolean" },
+            "can_retry":      { "type": "boolean" },
+            "sp_changed":     { "type": "boolean" },
+            "sp_dir_matches": { "type": "boolean" },
+            "pv_on_sp":       { "type": "boolean" },
+            "case_open":      { "type": "boolean" },
+            "dir_vs_case":    { "enum": ["same", "opposite"] },
+            "peer_opposite":  { "type": "boolean" },
+            "group_total_ok": { "type": "boolean" }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["case"],
+          "additionalProperties": false,
+          "properties": {
+            "retry":    { "type": "boolean" },
+            "status":   { "type": "string", "minLength": 1, "maxLength": 64 },
+            "check":    { "type": "string", "minLength": 1, "maxLength": 64 },
+            "cause":    { "type": "string", "minLength": 1, "maxLength": 200 },
+            "severity": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "case":     { "enum": ["none", "open", "attach", "close", "switchover"] }
+          }
+        }
+      }
+    },
+
+    "param": {
+      "type": "object",
+      "required": ["code", "scope", "detector", "ruleset", "sink", "merge_sec", "enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "scope": { "enum": ["equipment", "group"] },
+        "pv_signal": { "$ref": "#/$defs/code_ref" },
+        "pv_role": { "enum": ["pv", "valve_pct", "speed", "status", null] },
+        "sp_signal": { "$ref": "#/$defs/code_ref" },
+        "equipment": { "$ref": "#/$defs/code_ref" },
+        "group": { "$ref": "#/$defs/code_ref" },
+        "detector": { "$ref": "#/$defs/code" },
+        "ruleset": { "$ref": "#/$defs/code" },
+        "tolerance_source": { "$ref": "#/$defs/code_ref" },
+        "sink": { "$ref": "#/$defs/code" },
+        "severity": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "by_dir": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "+": { "type": "string", "minLength": 1 },
+                "-": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
+        "settle": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "settle_sec": { "type": "integer", "minimum": 0 },
+            "retry_sec":  { "type": "integer", "minimum": 1 },
+            "max_tries":  { "type": "integer", "minimum": 0 }
+          }
+        },
+        "merge_sec": { "type": "integer", "minimum": 0 },
+        "enabled": { "type": "boolean" },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

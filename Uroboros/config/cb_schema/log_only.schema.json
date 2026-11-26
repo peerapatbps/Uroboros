@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "log_only: sink, write to the Uroboros log only (shadow mode)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "level": { "enum": ["debug", "info", "warn"] }
+  }
+}
