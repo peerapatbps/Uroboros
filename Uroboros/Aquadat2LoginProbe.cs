@@ -25,6 +25,14 @@ namespace Uroboros
     ///   PASSWORD=11111111
     /// Env override (optional): AQ2_USER, AQ2_PASS. Base override: AQ2_BASE.
     ///
+    /// Sapphire branch — default login is now direct REST (local aquadat2 account):
+    ///   POST /api/Authen/Login { username, password } → { success, data:{ token, refreshToken } }
+    ///   [LOGIN]
+    ///   METHOD=REST                ; or ADFS to fall back to the SAML flow below
+    ///   REST_USERNAME=000102616
+    ///   REST_PASSWORD=...
+    /// Env override: AQ2_LOGIN (rest|adfs), AQ2_REST_USER, AQ2_REST_PASS. One attempt, no rotation.
+    ///
     /// Password handling mirrors the existing AquadatFast pattern: the MWA service
     /// account uses an 8-digit all-same-digit password that rotates, so on login the
     /// stored password is tried first and then the 1111_1111..9999_9999 candidates.
@@ -55,6 +63,9 @@ namespace Uroboros
             var baseUrl = (Environment.GetEnvironmentVariable("AQ2_BASE") ?? DefaultBase).TrimEnd('/');
 
             var ini = new AquadatFastCli.IniFile(IniPath());
+            if (ResolveLoginMethod(ini) == LoginMethod.Rest)
+                return await RunRestProbeAsync(baseUrl, ini, ct).ConfigureAwait(false);
+
             var iniUser = ini.Read(IniSection, IniKeyUser, "");
             var iniPass = ini.Read(IniSection, IniKeyPass, "");
             var envUser = Environment.GetEnvironmentVariable("AQ2_USER");
@@ -247,6 +258,16 @@ namespace Uroboros
                            ?? DefaultBase).TrimEnd('/');
 
             var ini = new AquadatFastCli.IniFile(IniPath());
+
+            // Sapphire: direct local-account login (POST /api/Authen/Login) — no ADFS, no rotation.
+            if (ResolveLoginMethod(ini) == LoginMethod.Rest)
+            {
+                var (ru, rp) = ReadRestCreds(ini);
+                if (string.IsNullOrWhiteSpace(ru) || string.IsNullOrWhiteSpace(rp)) return (null, null, null);
+                var (rc, ra, rr, _) = await RestLoginAsync(baseUrl, ru, rp, verbose: false, ct).ConfigureAwait(false);
+                return (rc, ra, rr);
+            }
+
             var user = Environment.GetEnvironmentVariable("AQ2_USER");
             if (string.IsNullOrWhiteSpace(user)) user = ini.Read(IniSection, IniKeyUser, "");
             var startPass = Environment.GetEnvironmentVariable("AQ2_PASS");
@@ -254,7 +275,7 @@ namespace Uroboros
             if (string.IsNullOrWhiteSpace(user)) return (null, null, null);
 
             var candidates = BuildCandidates(startPass);
-            int maxTries = ReadIntEnv("AQ2_MAX_TRIES", candidates.Count);
+            int maxTries = EngineMaxTries(candidates.Count);
             if (maxTries < candidates.Count) candidates = candidates.Take(maxTries).ToList();
             int delayMs = ReadIntEnv("AQ2_TRY_DELAY_MS", candidates.Count > 1 ? 1500 : 0);
 
@@ -300,6 +321,130 @@ namespace Uroboros
             {
                 goodClient.Dispose();
                 return (null, null, null);
+            }
+        }
+
+        // ---------- Sapphire: direct REST login (local aquadat2 account) ----------
+
+        public enum LoginMethod { Rest, Adfs }
+
+        private const string IniKeyMethod = "METHOD";
+        private const string IniKeyRestUser = "REST_USERNAME";
+        private const string IniKeyRestPass = "REST_PASSWORD";
+
+        /// <summary>
+        /// Login method: env AQ2_LOGIN, else ini [LOGIN] METHOD, else REST (Sapphire default).
+        /// "adfs"/"saml" selects the old ADFS SAML flow; anything else → REST.
+        /// </summary>
+        internal static LoginMethod ResolveLoginMethod(string? env, string? iniValue)
+        {
+            var v = !string.IsNullOrWhiteSpace(env) ? env : iniValue;
+            v = (v ?? "").Trim().ToLowerInvariant();
+            return v is "adfs" or "saml" ? LoginMethod.Adfs : LoginMethod.Rest;
+        }
+
+        private static LoginMethod ResolveLoginMethod(AquadatFastCli.IniFile ini) =>
+            ResolveLoginMethod(Environment.GetEnvironmentVariable("AQ2_LOGIN"), ini.Read(IniSection, IniKeyMethod, ""));
+
+        /// <summary>REST creds: env AQ2_REST_USER / AQ2_REST_PASS, else ini [LOGIN] REST_USERNAME / REST_PASSWORD.</summary>
+        private static (string user, string pass) ReadRestCreds(AquadatFastCli.IniFile ini)
+        {
+            var u = Environment.GetEnvironmentVariable("AQ2_REST_USER");
+            if (string.IsNullOrWhiteSpace(u)) u = ini.Read(IniSection, IniKeyRestUser, "");
+            var p = Environment.GetEnvironmentVariable("AQ2_REST_PASS");
+            if (string.IsNullOrWhiteSpace(p)) p = ini.Read(IniSection, IniKeyRestPass, "");
+            return (u ?? "", p ?? "");
+        }
+
+        /// <summary>
+        /// POST /api/Authen/Login { username, password } → { success, data:{ token, refreshToken, ... } }
+        /// (same envelope as Saml/loginbypass, confirmed from the SPA's fetchLogin handler).
+        /// Single attempt — no candidate rotation. Caller owns the returned client.
+        /// </summary>
+        internal static async Task<(HttpClient? client, string? token, string? refreshToken, string raw)> RestLoginAsync(
+            string baseUrl, string user, string pass, bool verbose, CancellationToken ct)
+        {
+            var client = NewClient();
+            try
+            {
+                using var body = new StringContent(
+                    JsonSerializer.Serialize(new { username = user, password = pass }), Encoding.UTF8, "application/json");
+                var resp = await client.PostAsync($"{baseUrl}/api/Authen/Login", body, ct).ConfigureAwait(false);
+                if (verbose) LogResp(resp);
+                var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var access = ReadLoginResult(json, out var refresh, out var autoLogout, out var keys);
+                if (verbose)
+                {
+                    Console.WriteLine($"  success keys: {string.Join(", ", keys)}");
+                    Console.WriteLine($"  access token: {Mask(access)}");
+                    Console.WriteLine($"  refreshToken: {Mask(refresh)}");
+                    Console.WriteLine($"  autoLogout  : {autoLogout}");
+                }
+                if (!resp.IsSuccessStatusCode || string.IsNullOrWhiteSpace(access))
+                {
+                    client.Dispose();
+                    return (null, null, null, json);
+                }
+                return (client, access, string.IsNullOrWhiteSpace(refresh) ? null : refresh, json);
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>--probe-aq2 in REST mode: login once, print the envelope (masked), smoke-test getAppModule.</summary>
+        private static async Task<int> RunRestProbeAsync(string baseUrl, AquadatFastCli.IniFile ini, CancellationToken ct)
+        {
+            var (user, pass) = ReadRestCreds(ini);
+            Console.WriteLine("=== Aquadat2 login probe (REST /api/Authen/Login) ===");
+            Console.WriteLine($"base    : {baseUrl}");
+            Console.WriteLine($"ini     : {IniPath()}");
+            Console.WriteLine($"username: {(string.IsNullOrWhiteSpace(user) ? "(not set)" : user)}");
+            Console.WriteLine($"password: {Mask(pass)}");
+            if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
+            {
+                Console.WriteLine($"Set [LOGIN] {IniKeyRestUser}/{IniKeyRestPass} in {IniPath()} or AQ2_REST_USER/AQ2_REST_PASS.");
+                return 2;
+            }
+
+            HttpClient? client = null;
+            try
+            {
+                Console.WriteLine();
+                Console.WriteLine("[1] POST /api/Authen/Login");
+                var (c, access, _, raw) = await RestLoginAsync(baseUrl, user, pass, verbose: true, ct).ConfigureAwait(false);
+                client = c;
+                if (client is null || string.IsNullOrWhiteSpace(access))
+                {
+                    Console.WriteLine("  ! login failed. Raw (trimmed):");
+                    DumpSnippet(raw);
+                    return 8;
+                }
+
+                Console.WriteLine();
+                Console.WriteLine("[2] POST /api/Authen/getAppModule with Bearer token");
+                using var moduleReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/Authen/getAppModule")
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json")
+                };
+                moduleReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", access);
+                var moduleResp = await client.SendAsync(moduleReq, ct).ConfigureAwait(false);
+                LogResp(moduleResp);
+
+                Console.WriteLine();
+                Console.WriteLine("=== DONE — REST login works. ===");
+                return moduleResp.IsSuccessStatusCode ? 0 : 9;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"! probe failed: {ex.GetType().Name}: {ex.Message}");
+                return 1;
+            }
+            finally
+            {
+                client?.Dispose();
             }
         }
 
@@ -432,6 +577,15 @@ namespace Uroboros
             http.DefaultRequestHeaders.UserAgent.ParseAdd("Uroboros-aq2-probe/1.0");
             return http;
         }
+
+        /// <summary>
+        /// Attempts allowed by the engine/collector login (LoginWithRefreshAsync). SOP Pitfalls: aquadat2
+        /// failures count toward AD lockout → login ONCE per round, with the stored password only.
+        /// AQ2_MAX_TRIES raises it explicitly (e.g. to walk the rotation set); never above the candidates.
+        /// The interactive --probe-aq2 keeps its own default (whole rotation set) for password discovery.
+        /// </summary>
+        internal static int EngineMaxTries(int candidateCount) =>
+            Math.Max(1, Math.Min(candidateCount, ReadIntEnv("AQ2_MAX_TRIES", 1)));
 
         private static int ReadIntEnv(string name, int fallback)
         {

@@ -258,6 +258,34 @@ namespace Uroboros
                     })
                     .ToList();
 
+                // 3+4 via aquadat2 (SOP_Aquadat2_Read_Write_Remark §2) — opt in with AQ2_READ=1.
+                //     Same row shape as the old Data API, so pivot / 24:00 policy / DB upsert below are unchanged.
+                var allRows = new List<Dictionary<string, object?>>();
+                if (Uroboros.Aquadat2TransReader.Enabled)
+                {
+                    var session = await Uroboros.Aquadat2Session.GetSharedAsync(ct: ct).ConfigureAwait(false)
+                                  ?? throw new InvalidOperationException("aquadat2 login failed (AQ2_READ=1).");
+
+                    // aquadat2 reads one day per call. DB-only runs write just the last logical day, whose
+                    // 00:00 comes from the "yesterday" cell of that day's grid → no need to fetch day-1 at all.
+                    var aq2Begin = req.Mode == RunMode.WriteDbOnly ? fetchEnd : fetchBegin;
+
+                    foreach (var pg in grouped)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (!int.TryParse(pg.PlantId, out var pid))
+                            throw new InvalidOperationException($"Unknown plant '{pg.PlantText}' (GetPlantCode returned empty).");
+                        var plantCfg = new HashSet<string>(
+                            unionCfgMap.Where(k => string.Equals(k.Value.Plant, pg.PlantText, StringComparison.Ordinal)).Select(k => k.Key),
+                            StringComparer.Ordinal);
+
+                        var fetched = await Uroboros.Aquadat2TransReader.FetchPlantAsync(
+                            session, pid, pg.StationTypes, aq2Begin, fetchEnd, plantCfg, log: Console.WriteLine, ct: ct).ConfigureAwait(false);
+                        allRows.AddRange(fetched);
+                    }
+                }
+                else
+                {
                 // 3) Ensure token
                 var token = req.Token;
                 if (string.IsNullOrWhiteSpace(token))
@@ -269,8 +297,6 @@ namespace Uroboros
                 req.Token = token;
 
                 // 4) Fetch union rows
-                var allRows = new List<Dictionary<string, object?>>();
-
                 foreach (var pg in grouped)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -293,6 +319,7 @@ namespace Uroboros
                     foreach (var d in fetched)
                         allRows.Add(d);
                 }
+                } // end old aquaDATService/Data path
 
                 // 4.5) DB dictionary (if needed)
                 ConcurrentDictionary<string, List<object>>? finalDataDictionary = null;
@@ -656,6 +683,19 @@ namespace Uroboros
                 }
 
                 return "";
+            }
+
+            /// <summary>OLD aquaDATService/Data rows for one plant × types × range (used by --probe-aq2-read --compare).</summary>
+            public static async Task<List<Dictionary<string, object?>>> FetchOldRowsAsync(
+                string plantId, string stationTypeCode, DateTime begin, DateTime end, CancellationToken ct = default)
+            {
+                var q = new AquadatFastQuery();
+                var token = await q.LoginToAPI(ct).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("old aquadat login failed");
+                var raw = await FetchAPIData(token, plantId, stationTypeCode,
+                    begin.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "json", ct).ConfigureAwait(false);
+                return ParseRowsFromApiResponse(raw);
             }
 
             private static async Task<string> FetchAPIData(

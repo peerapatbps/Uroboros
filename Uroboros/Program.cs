@@ -1029,7 +1029,8 @@ public sealed class AquadatQueryTask : IEngineTask
         Group: "AQUADAT",
         Priority: TaskPriority.Normal,
         Policy: RunPolicy.DropIfRunning,
-        Timeout: TimeSpan.FromSeconds(120)
+        // aquadat2 reads pattern × day (many small calls) → allow more time when AQ2_READ=1
+        Timeout: Uroboros.Aquadat2TransReader.Enabled ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(120)
     );
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
@@ -1294,7 +1295,8 @@ public sealed class AquadatQueryTask : IEngineTask
         var remark = new AquadatRemarkHelper(aqFast, dbPath);
         var remarkDateYmd8 = todayDt.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
-        using var remarkSession = await Aquadat2Session.OpenAsync(log: ctx.Log.Info, ct: ct).ConfigureAwait(false);
+        // shared session: one AD login per process, reused by read/remark/write (SOP: AD lockout)
+        var remarkSession = await Aquadat2Session.GetSharedAsync(log: ctx.Log.Info, ct: ct).ConfigureAwait(false);
         if (remarkSession is null)
         {
             ctx.Log.Info("[AQUADAT] remark: aquadat2 login failed — skipped");
@@ -1408,7 +1410,7 @@ public sealed class AquadatFwsQueryTask : IEngineTask
         Group: "AQUADAT",
         Priority: TaskPriority.Normal,
         Policy: RunPolicy.DropIfRunning,
-        Timeout: TimeSpan.FromSeconds(180)
+        Timeout: Uroboros.Aquadat2TransReader.Enabled ? TimeSpan.FromMinutes(5) : TimeSpan.FromSeconds(180)
     );
 
     public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
@@ -2235,7 +2237,7 @@ public sealed class AquadatPingTask : IEngineTask
 
     // aquadat2 variant of SyncPendingAsync: ADFS SAML login once, REST POST PTransJsonUpdate.
     // Same stage machine and batching as the old path; refresh-token handled inside the session.
-    private static async Task SyncPendingAquadat2Async(EngineContext ctx, CancellationToken ct)
+    internal static async Task SyncPendingAquadat2Async(EngineContext ctx, CancellationToken ct)
     {
         ctx.Log.Info("[SYNC/AQ2] Starting pending records sync to aquadat2 (REST)");
         try
@@ -2250,7 +2252,7 @@ public sealed class AquadatPingTask : IEngineTask
                 return;
             }
 
-            using var session = await Uroboros.Aquadat2Session.OpenAsync(
+            var session = await Uroboros.Aquadat2Session.GetSharedAsync(
                 log: m => ctx.Log.Info(m), ct: ct).ConfigureAwait(false);
             if (session is null)
             {
@@ -3415,6 +3417,27 @@ public static class Program
                 string.Equals(a, "--probe-aq2-trans", StringComparison.OrdinalIgnoreCase)))
         {
             Environment.ExitCode = await Uroboros.Aquadat2TransProbe.RunAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-e2e", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Aquadat2E2EProbe.RunAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-read", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2TransReader.RunProbeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--probe-aq2-guess", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = await Uroboros.Aquadat2ReadGuessProbe.RunAsync().ConfigureAwait(false);
             return;
         }
 

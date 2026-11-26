@@ -13,7 +13,7 @@ public class AquadatLogicalTsTests
     public void Parses_known_shapes(string d, string t, string expected)
     {
         Assert.True(AquadatFastCli.AquadatFastQuery.TryParseLogicalTs(d, t, out var ts));
-        Assert.Equal(DateTime.Parse(expected), ts);
+        Assert.Equal(DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), ts);
     }
 
     [Theory]

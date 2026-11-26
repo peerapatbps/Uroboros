@@ -72,6 +72,70 @@ namespace Uroboros
             return new Aquadat2Session(client, baseUrl, access!, refresh, log);
         }
 
+        // ---- process-wide shared session (SOP: AD lockout → login once per run, reuse + refresh) ----
+        private static readonly SemaphoreSlim _sharedLock = new(1, 1);
+        private static Aquadat2Session? _shared;
+        private static DateTime _sharedFailUntilUtc = DateTime.MinValue;
+        private bool _isShared;
+
+        /// <summary>
+        /// One logged-in session for the whole process (read, remark and write all reuse it; the
+        /// refresh token renews it). A failed login is not retried for AQ2_LOGIN_BACKOFF_MIN minutes
+        /// (default 15) so a bad password cannot rack up AD lockout counts every task tick.
+        /// The returned session must NOT be disposed by the caller (Dispose is a no-op for it).
+        /// </summary>
+        public static async Task<Aquadat2Session?> GetSharedAsync(Action<string>? log = null, CancellationToken ct = default)
+        {
+            await _sharedLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (_shared is not null) return _shared;
+                if (DateTime.UtcNow < _sharedFailUntilUtc)
+                {
+                    log?.Invoke($"[AQ2] login suppressed until {_sharedFailUntilUtc.ToLocalTime():HH:mm} (previous failure)");
+                    return null;
+                }
+                var s = await OpenAsync(log: log, ct: ct).ConfigureAwait(false);
+                if (s is null)
+                {
+                    var mins = int.TryParse(Environment.GetEnvironmentVariable("AQ2_LOGIN_BACKOFF_MIN"), out var m) && m >= 0 ? m : 15;
+                    _sharedFailUntilUtc = DateTime.UtcNow.AddMinutes(mins);
+                    return null;
+                }
+                s._isShared = true;
+                _shared = s;
+                return s;
+            }
+            finally { _sharedLock.Release(); }
+        }
+
+        /// <summary>
+        /// Drop the shared session (e.g. its refresh token died) so the next GetSharedAsync logs in again.
+        /// When <paramref name="only"/> is given, it is dropped only if it is still the shared one (a newer
+        /// login is left alone). Not disposed: other callers may still be mid-request on its HttpClient.
+        /// </summary>
+        public static void InvalidateShared(Aquadat2Session? only = null)
+        {
+            var s = only is null
+                ? Interlocked.Exchange(ref _shared, null)
+                : Interlocked.CompareExchange(ref _shared, null, only) == only ? only : null;
+            if (s is null) return;
+            s._isShared = false;
+            s._log?.Invoke("[AQ2] shared session dropped (refresh failed) — next call logs in again");
+        }
+
+        /// <summary>True when this session is the current process-wide shared one.</summary>
+        public bool IsShared => _isShared && ReferenceEquals(Volatile.Read(ref _shared), this);
+
+        /// <summary>Test hook: a session over a fake handler, optionally installed as the shared one.</summary>
+        internal static Aquadat2Session CreateForTest(HttpMessageHandler handler, string access, string? refresh,
+            bool asShared, Action<string>? log = null)
+        {
+            var s = new Aquadat2Session(new HttpClient(handler), "https://aq2.test", access, refresh, log);
+            if (asShared) { s._isShared = true; _shared = s; }
+            return s;
+        }
+
         private void ApplyBearer(string token) =>
             Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -88,6 +152,12 @@ namespace Uroboros
             {
                 if (await TryRefreshAsync(ct).ConfigureAwait(false))
                     (status, body) = await PostOnceAsync(prefix, route, jsonBody, ct).ConfigureAwait(false);
+
+                // Refresh token dead too (e.g. after the 12 h JWT expired and refresh was rejected): without
+                // this the process-wide session would answer 401 forever. Drop it so the next task tick logs
+                // in once again (login failures are still rate-limited by GetSharedAsync's backoff).
+                if (NeedsRefresh(status, body) && _isShared)
+                    InvalidateShared(this);
             }
             return (status, body);
         }
@@ -101,18 +171,21 @@ namespace Uroboros
             return (resp.StatusCode, body);
         }
 
-        private static bool NeedsRefresh(HttpStatusCode status, string body)
+        internal static bool NeedsRefresh(HttpStatusCode status, string body)
         {
             if (status == HttpStatusCode.Unauthorized) return true;
-            // The API sometimes returns 200 with an auth messageCode in the envelope.
+            // SOP: renew on HTTP 401 or envelope messageCode 401/402/407 (sometimes sent with HTTP 200,
+            // as a number or a numeric string).
             try
             {
                 using var doc = JsonDocument.Parse(body);
                 if (doc.RootElement.ValueKind == JsonValueKind.Object &&
-                    doc.RootElement.TryGetProperty("messageCode", out var mc) &&
-                    mc.ValueKind == JsonValueKind.Number)
+                    doc.RootElement.TryGetProperty("messageCode", out var mc))
                 {
-                    var code = mc.GetInt32();
+                    int code = 0;
+                    if (mc.ValueKind == JsonValueKind.Number) mc.TryGetInt32(out code);
+                    else if (mc.ValueKind == JsonValueKind.String)
+                        int.TryParse(mc.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out code);
                     return code is 401 or 402 or 407;
                 }
             }
@@ -156,7 +229,12 @@ namespace Uroboros
             finally { _refreshLock.Release(); }
         }
 
-        public void Dispose() { try { Http.Dispose(); } catch { } _refreshLock.Dispose(); }
+        public void Dispose()
+        {
+            if (_isShared) return; // owned by GetSharedAsync / InvalidateShared
+            try { Http.Dispose(); } catch { }
+            _refreshLock.Dispose();
+        }
     }
 
     // =====================================================================================
@@ -228,7 +306,8 @@ namespace Uroboros
             }
             catch (Exception ex) { throw new InvalidOperationException($"aquadat2 write: bad response: {ex.Message}; body={Trim(body, 300)}"); }
 
-            if (!success || (statusCode != null && !string.Equals(statusCode, "C", StringComparison.OrdinalIgnoreCase)))
+            // SOP §การบันทึกข้อมูล: saved only when success == true AND data.statusCode == "C".
+            if (!success || !string.Equals(statusCode, "C", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"aquadat2 write rejected: statusCode={statusCode} msg={statusMsg} body={Trim(body, 300)}");
         }
 

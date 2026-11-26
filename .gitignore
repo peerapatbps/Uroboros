@@ -29,3 +29,8 @@ media/aquadat2.ini
 *.tmp
 *.zip
 publish/
+**/media/aq2_guess/
+
+# aquadat2 field kit: build output, results, packed zips
+Uroboros/handoff/Aquadat2/kit/results/
+Uroboros/handoff/Aquadat2/kit/*.zip

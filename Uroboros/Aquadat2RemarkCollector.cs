@@ -101,6 +101,12 @@ namespace Uroboros
                 using var doc = JsonDocument.Parse(resp);
                 var root = doc.RootElement;
 
+                // SOP: HTTP 200 is not enough — the envelope must say success == true.
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !root.TryGetProperty("success", out var okEl) || okEl.ValueKind != JsonValueKind.True)
+                    throw new InvalidOperationException(
+                        $"PREM0101TransRemarkList success!=true (page {page}): {Trim(resp, 300)}");
+
                 if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var it in items.EnumerateArray())

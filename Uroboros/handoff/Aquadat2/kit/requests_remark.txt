@@ -1,0 +1,2 @@
+# remark read (read-only) - plant 2, all stations, last 7 days
+/apibackend/api/REM/PREM0101TransRemarkList {"gridCriteria":{"pageSize":100,"page":1,"sortBy":"","sortDir":"","totalItems":0,"totalPage":0},"transRemarkId":0,"userId":"","plantId":2,"stationId":0,"transRemarkDate":"2026-11-17T00:00:00","transRemarkDateEnd":"2026-11-24T00:00:00","remarkType":"","keyword":""}
