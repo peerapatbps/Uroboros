@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "sqlite: value source, read-only SELECT on an existing Uroboros DB ($tag is bound to cb_signal.tag)",
+  "title": "sqlite: value source, read-only SELECT on an existing Uroboros DB ($tag = cb_signal.tag, $at = poll time UTC ISO)",
   "type": "object",
   "required": ["db", "query"],
   "additionalProperties": false,
   "properties": {
-    "db":           { "enum": ["data", "history"] },
-    "query":        { "type": "string", "pattern": "^\\s*(?i:select)\\s" },
-    "value_column": { "type": "string", "minLength": 1 },
-    "ts_column":    { "type": "string", "minLength": 1 }
+    "db":             { "enum": ["data", "history"] },
+    "query":          { "type": "string", "pattern": "^\\s*(?i:select)\\s" },
+    "value_column":   { "type": "string", "minLength": 1 },
+    "ts_column":      { "type": "string", "minLength": 1 },
+    "utc_offset_min": { "type": "integer", "minimum": -720, "maximum": 840 }
   }
 }

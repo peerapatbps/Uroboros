@@ -1,13 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "aq2_latest: value source, AQ2 tag API latest.php (all tags in one call)",
+  "title": "aq2_latest: value source, AQ2 tag API latest.php (all tags in one call, cached for poll_sec)",
   "type": "object",
   "required": ["base_url", "path", "poll_sec"],
   "additionalProperties": false,
   "properties": {
-    "base_url":   { "type": "string", "pattern": "^https?://" },
-    "path":       { "type": "string", "minLength": 1 },
-    "poll_sec":   { "type": "integer", "minimum": 10 },
-    "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 120000 }
+    "base_url":       { "type": "string", "pattern": "^https?://" },
+    "path":           { "type": "string", "minLength": 1 },
+    "poll_sec":       { "type": "integer", "minimum": 10 },
+    "timeout_ms":     { "type": "integer", "minimum": 100, "maximum": 120000 },
+    "utc_offset_min": { "type": "integer", "minimum": -720, "maximum": 840, "description": "offset of last_ts (no zone in the API); absent = UTC" },
+    "accept_status":  { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "tag status values to use; absent = all" },
+    "min_q":          { "type": "integer", "minimum": 0, "description": "reject values with q below this" },
+    "seed_source":    { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$", "description": "code of a series source used for FSNL seed" }
   }
 }

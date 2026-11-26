@@ -5,11 +5,14 @@
   "required": ["base_url", "path", "seed_count"],
   "additionalProperties": false,
   "properties": {
-    "base_url":    { "type": "string", "pattern": "^https?://" },
-    "path":        { "type": "string", "minLength": 1 },
-    "seed_count":  { "type": "integer", "minimum": 1, "maximum": 10000 },
-    "range_hours": { "type": "number", "exclusiveMinimum": 0 },
-    "max_retries": { "type": "integer", "minimum": 0, "maximum": 10 },
-    "timeout_ms":  { "type": "integer", "minimum": 100, "maximum": 120000 }
+    "base_url":       { "type": "string", "pattern": "^https?://" },
+    "path":           { "type": "string", "minLength": 1 },
+    "seed_count":     { "type": "integer", "minimum": 1, "maximum": 10000 },
+    "range_hours":    { "type": "number", "exclusiveMinimum": 0, "description": "how far back a seed / latest lookup asks" },
+    "chunk_hours":    { "type": "number", "exclusiveMinimum": 0, "description": "max span per request (API returns per-minute only up to 48 h)" },
+    "expect_step":    { "type": "string", "minLength": 1, "description": "reject responses whose step differs (e.g. min)" },
+    "max_retries":    { "type": "integer", "minimum": 0, "maximum": 10 },
+    "timeout_ms":     { "type": "integer", "minimum": 100, "maximum": 120000 },
+    "utc_offset_min": { "type": "integer", "minimum": -720, "maximum": 840, "description": "offset of from/to and point times; absent = UTC" }
   }
 }

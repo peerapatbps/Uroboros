@@ -5,13 +5,15 @@
   "required": ["url", "json_path"],
   "additionalProperties": false,
   "properties": {
-    "url":           { "type": "string", "pattern": "^https?://" },
-    "method":        { "enum": ["GET", "POST"] },
-    "json_path":     { "type": "string", "pattern": "^\\$" },
-    "ts_json_path":  { "type": "string", "pattern": "^\\$" },
-    "headers":       { "type": "object", "additionalProperties": { "type": "string" } },
-    "body_template": { "type": "string" },
-    "poll_sec":      { "type": "integer", "minimum": 1 },
-    "timeout_ms":    { "type": "integer", "minimum": 100, "maximum": 120000 }
+    "url":            { "type": "string", "pattern": "^https?://" },
+    "method":         { "enum": ["GET", "POST"] },
+    "json_path":      { "type": "string", "pattern": "^\\$", "description": "subset: $, .name, ['name'], [index]" },
+    "ts_json_path":   { "type": "string", "pattern": "^\\$" },
+    "headers":        { "type": "object", "additionalProperties": { "type": "string" } },
+    "body_template":  { "type": "string" },
+    "poll_sec":       { "type": "integer", "minimum": 1 },
+    "timeout_ms":     { "type": "integer", "minimum": 100, "maximum": 120000 },
+    "max_retries":    { "type": "integer", "minimum": 0, "maximum": 10 },
+    "utc_offset_min": { "type": "integer", "minimum": -720, "maximum": 840, "description": "offset for timestamps without zone; absent = UTC" }
   }
 }

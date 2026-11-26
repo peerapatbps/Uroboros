@@ -788,6 +788,18 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
             }
 
             CheckSlots(_d.Sources, "$.sources", slot, "value", "tolerance");
+
+            // code references inside params_json (seed_source → another value source)
+            for (var i = 0; i < _d.Sources.Count; i++)
+            {
+                if (_d.Sources[i].Params is not System.Text.Json.Nodes.JsonObject po
+                    || po["seed_source"] is not System.Text.Json.Nodes.JsonValue sv || !sv.TryGetValue<string>(out var ss)) continue;
+                var p = CbJsonSchema.Index("$.sources", i) + ".params.seed_source";
+                if (ss == _d.Sources[i].Code) _e.Add(new CbError(p, "must name another source"));
+                else if (Ref(src, ss, p, "source") && slot.TryGetValue(_d.Sources[src[ss]].SlotType, out var sst)
+                         && _d.SlotTypes[sst].Kind != "value")
+                    _e.Add(new CbError(p, $"source '{ss}' is not a value source"));
+            }
             CheckSlots(_d.Detectors, "$.detectors", slot, "detector");
             CheckSlots(_d.Sinks, "$.sinks", slot, "sink");
 

@@ -16,19 +16,19 @@
     {
       "code": "AQ2_LATEST",
       "slot_type": "aq2_latest",
-      "params": { "base_url": "http://AQ2_TAG_HOST", "path": "api/latest.php", "poll_sec": 60, "timeout_ms": 10000 },
-      "description": "PV ทุก signal · base_url เป็น placeholder ต้องแก้ก่อนใช้จริง"
+      "params": { "base_url": "http://172.16.198.197/aquadat2/", "path": "api/latest.php", "poll_sec": 60, "timeout_ms": 10000, "utc_offset_min": 420, "accept_status": ["active", "idle"], "min_q": 192, "seed_source": "AQ2_SERIES" },
+      "description": "PV ทุก signal · dev API ตาม SOP_Aquadat2_SCADA_Tag_API (เวลาไทย, q 192 = ดี)"
     },
     {
       "code": "AQ2_SERIES",
       "slot_type": "aq2_series",
-      "params": { "base_url": "http://AQ2_TAG_HOST", "path": "api/series.php", "seed_count": 30, "range_hours": 6, "max_retries": 3, "timeout_ms": 15000 },
-      "description": "seed 30 ค่า · base_url เป็น placeholder"
+      "params": { "base_url": "http://172.16.198.197/aquadat2/", "path": "api/series.php", "seed_count": 30, "range_hours": 6, "chunk_hours": 48, "expect_step": "min", "max_retries": 3, "timeout_ms": 15000, "utc_offset_min": 420 },
+      "description": "seed 30 ค่า · ไม่เกิน 48 ชม. ต่อครั้งถึงได้รายนาที"
     },
     {
       "code": "RW_SP_API",
       "slot_type": "http",
-      "params": { "url": "http://SP_API_HOST/api/setpoint?tag={tag}", "method": "GET", "json_path": "$.value", "ts_json_path": "$.ts", "poll_sec": 60, "timeout_ms": 5000 },
+      "params": { "url": "http://SP_API_HOST/api/setpoint?tag={tag}", "method": "GET", "json_path": "$.value", "ts_json_path": "$.ts", "poll_sec": 60, "timeout_ms": 5000, "utc_offset_min": 420 },
       "description": "setpoint API ของ user · URL เป็น placeholder"
     },
     {
