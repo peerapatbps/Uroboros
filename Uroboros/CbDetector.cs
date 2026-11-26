@@ -31,6 +31,10 @@ namespace Uroboros
     public interface ITriggerDetector
     {
         string SlotType { get; }
+        /// <summary>History points the runner gives <see cref="Seed"/> (oldest → newest).</summary>
+        int SeedCount { get; }
+        /// <summary>Largest gap between consecutive seed points that still counts as one continuous series.</summary>
+        TimeSpan MaxGap { get; }
         /// <summary>Empty state: collects live values until it can seed itself (FSNL).</summary>
         object NewState();
         /// <summary>FSNL from history (oldest → newest), e.g. aq2_series. Needs at least the window size.</summary>
@@ -98,6 +102,9 @@ namespace Uroboros
         public const string SlotTypeCode = "fifo2";
         public string SlotType => SlotTypeCode;
         public Fifo2Params P { get; }
+        /// <summary>window + 1 = n_seed of the replay driver (δ uses window+1 values).</summary>
+        public int SeedCount => P.Window + 1;
+        public TimeSpan MaxGap => TimeSpan.FromSeconds(P.StaleSec);
 
         public Fifo2Detector(Fifo2Params p)
         {

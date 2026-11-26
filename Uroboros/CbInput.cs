@@ -246,6 +246,16 @@ namespace Uroboros
 
         public int Fetches { get; private set; }
 
+        /// <summary>
+        /// Runner poll start: drop the cached snapshot if it is within <paramref name="slackSec"/> of poll_sec,
+        /// so a runner ticking every poll_sec does not get a snapshot that is a few ms "too young" and skip a minute.
+        /// </summary>
+        public void ExpireForPoll(double slackSec)
+        {
+            if (_snap != null && (_ctx.Now() - _fetchedAt).TotalSeconds >= _pollSec - slackSec)
+                _fetchedAt = DateTimeOffset.MinValue;
+        }
+
         public async Task<ValuePoint?> GetAsync(CbSignalRow signal, DateTimeOffset at, CancellationToken ct)
         {
             if (string.IsNullOrEmpty(signal.Tag)) { LastError = $"signal {signal.Code}: no tag"; return null; }
@@ -656,6 +666,15 @@ namespace Uroboros
             foreach (var inst in _byCode.Values.OfType<Aq2LatestSource>())
                 if (inst.SeedSource is { } ss && (!_byCode.TryGetValue(ss, out var t) || t is not ISeriesSource))
                     throw new InvalidOperationException($"source {inst.Code}: seed_source '{ss}' is not a series source");
+        }
+
+        /// <summary>Scheduler jitter absorbed by <see cref="BeginPoll"/> (not plant-specific).</summary>
+        public const double PollSlackSec = 5;
+
+        /// <summary>Called once at the start of every runner tick (see <see cref="Aq2LatestSource.ExpireForPoll"/>).</summary>
+        public void BeginPoll()
+        {
+            foreach (var l in _byCode.Values.OfType<Aq2LatestSource>()) l.ExpireForPoll(PollSlackSec);
         }
 
         public IValueSource Source(string code) => _byCode[code];

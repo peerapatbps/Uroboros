@@ -3547,6 +3547,7 @@ public static class Program
         reg.Register("Alarm.warmup", () => new AlarmWarmupTask());
         reg.Register("alarm.eval", () => new AlarmEvalTask());
         reg.Register("eventclass.sync", () => new EventClassSyncTask());
+        reg.Register(CbRunnerTask.TaskName, () => new CbRunnerTask());
         reg.Register(LabVentureDailyReportTask.TaskName, () => new LabVentureDailyReportTask());
         reg.Register(WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer));
 
@@ -3581,6 +3582,7 @@ public static class Program
             ("Alarm.warmup", () => new AlarmWarmupTask(), 30000),   // FSNL -> SYNC (alarm_mode)
             ("alarm.eval", () => new AlarmEvalTask(), 60000),       // eval rules + publish level-based state
             ("eventclass.sync", () => new EventClassSyncTask(), 120000), // pull Event Class จาก LabVenture
+            (CbRunnerTask.TaskName, () => new CbRunnerTask(), CbRunnerTask.DefaultIntervalMs), // connector box: input → window → detector (RAM) → checker → case → sink
             (LabVentureDailyReportTask.TaskName, () => new LabVentureDailyReportTask(), LabVentureDailyReportTask.DefaultIntervalMs), // β รายงานประจำวัน LabVenture: ตั้งแต่ 00:05 รันเมื่อ N-1 ยังไม่มีใน DB LabVenture (retry ทุก tick)
             (WayfarerConstants.TaskName, () => new WayfarerPmCollectTask(wayfarer), WayfarerConstants.DefaultIntervalMs)
         };
