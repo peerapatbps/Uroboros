@@ -486,6 +486,11 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
                 if (dryRun) tx.Rollback(); else tx.Commit();
                 return new CbImportResult { Ok = true, DryRun = dryRun, Counts = counts };
             }
+            catch (CbImportBlockedException ex)
+            {
+                tx.Rollback();
+                return new CbImportResult { Ok = false, DryRun = dryRun, Errors = ex.Errors };
+            }
             catch (SqliteException ex)
             {
                 try { tx.Rollback(); } catch { /* already rolled back */ }
@@ -566,6 +571,10 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
         private static Dictionary<string, CbTableCount> Write(SqliteConnection c, SqliteTransaction tx, CbConfigDoc d)
         {
             var counts = new Dictionary<string, CbTableCount>(StringComparer.Ordinal);
+
+            // rows the runtime log (ev_*) still points at cannot be removed: report them all before touching anything
+            var blocked = RemovalsStillReferenced(c, tx, d);
+            if (blocked.Count > 0) throw new CbImportBlockedException(blocked);
 
             // parents → children (upsert by code, ids kept for existing codes)
             var slot = Upsert(c, tx, counts, "cb_slot_type", new[] { "kind", "schema_file", "description" },
@@ -655,6 +664,71 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
             Prune(c, tx, counts, "cb_equipment", eq);
             Prune(c, tx, counts, "cb_slot_type", slot);
             return counts;
+        }
+
+        private sealed class CbImportBlockedException : Exception
+        {
+            public List<CbError> Errors { get; }
+            public CbImportBlockedException(List<CbError> errors) : base("import blocked") => Errors = errors;
+        }
+
+        /// <summary>
+        /// For every registry row whose code is missing from the file: is it referenced by a runtime (ev_*) table?
+        /// Referencing columns are discovered from PRAGMA foreign_key_list, so new ev_* tables are covered automatically.
+        /// </summary>
+        private static List<CbError> RemovalsStillReferenced(SqliteConnection c, SqliteTransaction tx, CbConfigDoc d)
+        {
+            var errs = new List<CbError>();
+            var refs = new List<(string Table, string From, string To)>();
+            var evTables = new List<string>();
+            Read(c, tx, "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ev\\_%' ESCAPE '\\'",
+                r => evTables.Add(r.GetString(0)));
+            if (evTables.Count == 0) return errs;
+            foreach (var t in evTables)
+                Read(c, tx, $"PRAGMA foreign_key_list({t})", r => refs.Add((t, r.GetString(3), r.GetString(2))));
+
+            void Check(string table, string path, string what, IEnumerable<(long Id, string Label)> gone)
+            {
+                var targets = refs.Where(x => string.Equals(x.To, table, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (targets.Count == 0) return;
+                foreach (var (id, label) in gone)
+                {
+                    var uses = new List<string>();
+                    foreach (var (rt, from, _) in targets)
+                    {
+                        var n = Scalar(c, tx, $"SELECT COUNT(*) FROM {rt} WHERE {from} = {id.ToString(CultureInfo.InvariantCulture)}");
+                        if (n > 0) uses.Add($"{n.ToString(CultureInfo.InvariantCulture)} × {rt}.{from}");
+                    }
+                    if (uses.Count > 0)
+                        errs.Add(new CbError(path, $"{what} '{label}' is missing from the file but the runtime log still references it " +
+                                                   $"({string.Join(", ", uses)}); keep it (e.g. enabled=false) instead of removing"));
+                }
+            }
+
+            IEnumerable<(long, string)> Gone(string table, IEnumerable<string> keep)
+            {
+                var k = keep.ToHashSet(StringComparer.Ordinal);
+                var list = new List<(long, string)>();
+                Read(c, tx, $"SELECT id, code FROM {table}", r => { if (!k.Contains(r.GetString(1))) list.Add((r.GetInt64(0), r.GetString(1))); });
+                return list;
+            }
+
+            Check("cb_param", "$.params", "param", Gone("cb_param", d.Params.Select(x => x.Code)));
+            Check("cb_signal", "$.signals", "signal", Gone("cb_signal", d.Signals.Select(x => x.Code)));
+            Check("cb_equipment", "$.equipment", "equipment", Gone("cb_equipment", d.Equipment.Select(x => x.Code)));
+            Check("cb_group", "$.groups", "group", Gone("cb_group", d.Groups.Select(x => x.Code)));
+            Check("cb_detector", "$.detectors", "detector", Gone("cb_detector", d.Detectors.Select(x => x.Code)));
+            Check("cb_ruleset", "$.rulesets", "ruleset", Gone("cb_ruleset", d.Rulesets.Select(x => x.Code)));
+            Check("cb_sink", "$.sinks", "sink", Gone("cb_sink", d.Sinks.Select(x => x.Code)));
+            Check("cb_source", "$.sources", "source", Gone("cb_source", d.Sources.Select(x => x.Code)));
+
+            // rules are keyed by (ruleset, code)
+            var keepRules = d.Rulesets.SelectMany(r => r.Rules.Select(u => r.Code + "/" + u.Code)).ToHashSet(StringComparer.Ordinal);
+            var goneRules = new List<(long, string)>();
+            Read(c, tx, "SELECT u.id, s.code || '/' || u.code FROM cb_rule u JOIN cb_ruleset s ON s.id = u.ruleset_id",
+                r => { if (!keepRules.Contains(r.GetString(1))) goneRules.Add((r.GetInt64(0), r.GetString(1))); });
+            Check("cb_rule", "$.rulesets", "rule", goneRules);
+            return errs;
         }
 
         private static Dictionary<string, long> Upsert(SqliteConnection c, SqliteTransaction tx,
