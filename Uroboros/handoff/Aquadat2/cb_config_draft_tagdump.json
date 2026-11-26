@@ -1,0 +1,1017 @@
+{
+  "format_version": 1,
+  "slot_types": [
+    {
+      "code": "aq2_latest",
+      "kind": "value",
+      "schema_file": "aq2_latest.schema.json",
+      "description": "AQ2 tag API latest.php"
+    },
+    {
+      "code": "aq2_series",
+      "kind": "value",
+      "schema_file": "aq2_series.schema.json",
+      "description": "AQ2 tag API series.php"
+    },
+    {
+      "code": "http",
+      "kind": "value",
+      "schema_file": "http.schema.json",
+      "description": "URL template + JSON path"
+    },
+    {
+      "code": "sqlite",
+      "kind": "value",
+      "schema_file": "sqlite.schema.json",
+      "description": "SELECT บน DB เดิมของ Uroboros"
+    },
+    {
+      "code": "const",
+      "kind": "value",
+      "schema_file": "const.schema.json",
+      "description": "ค่าคงที่ใน registry"
+    },
+    {
+      "code": "sigma",
+      "kind": "tolerance",
+      "schema_file": "sigma.schema.json",
+      "description": "k × σ̂ ของ window"
+    },
+    {
+      "code": "abs",
+      "kind": "tolerance",
+      "schema_file": "abs.schema.json",
+      "description": "แถบค่าสัมบูรณ์ในหน่วยของ signal"
+    },
+    {
+      "code": "fifo2",
+      "kind": "detector",
+      "schema_file": "fifo2.schema.json",
+      "description": "FIFO z-score, for_polls ติดกัน"
+    },
+    {
+      "code": "log_only",
+      "kind": "sink",
+      "schema_file": "log_only.schema.json",
+      "description": "เขียน log อย่างเดียว (shadow)"
+    },
+    {
+      "code": "bellbeast",
+      "kind": "sink",
+      "schema_file": "bellbeast.schema.json",
+      "description": "ส่งเข้า BellBeast"
+    }
+  ],
+  "sources": [
+    {
+      "code": "AQ2_LATEST",
+      "slot_type": "aq2_latest",
+      "params": {
+        "base_url": "http://172.16.198.197/aquadat2/",
+        "path": "api/latest.php",
+        "poll_sec": 60,
+        "timeout_ms": 10000,
+        "utc_offset_min": 420,
+        "accept_status": [
+          "active",
+          "idle"
+        ],
+        "min_q": 192,
+        "seed_source": "AQ2_SERIES"
+      },
+      "description": "PV ทุก signal · dev API ตาม SOP_Aquadat2_SCADA_Tag_API (เวลาไทย, q 192 = ดี)"
+    },
+    {
+      "code": "AQ2_SERIES",
+      "slot_type": "aq2_series",
+      "params": {
+        "base_url": "http://172.16.198.197/aquadat2/",
+        "path": "api/series.php",
+        "seed_count": 30,
+        "range_hours": 6,
+        "chunk_hours": 48,
+        "expect_step": "min",
+        "max_retries": 3,
+        "timeout_ms": 15000,
+        "utc_offset_min": 420
+      },
+      "description": "seed 30 ค่า · ไม่เกิน 48 ชม. ต่อครั้งถึงได้รายนาที"
+    },
+    {
+      "code": "RW_SP_API",
+      "slot_type": "http",
+      "params": {
+        "url": "http://SP_API_HOST/api/setpoint?tag={tag}",
+        "method": "GET",
+        "json_path": "$.value",
+        "ts_json_path": "$.ts",
+        "poll_sec": 60,
+        "timeout_ms": 5000,
+        "utc_offset_min": 420
+      },
+      "description": "setpoint API ของ user · URL เป็น placeholder"
+    },
+    {
+      "code": "SIGMA3",
+      "slot_type": "sigma",
+      "params": {
+        "k": 3
+      },
+      "description": "tolerance = 3σ̂ ของ detector window"
+    }
+  ],
+  "equipment": [
+    {
+      "code": "RW1_LINE_A",
+      "name": "อัตราไหลน้ำดิบสาย A",
+      "station": "RWS1",
+      "kind": "line"
+    },
+    {
+      "code": "RW1_LINE_B",
+      "name": "อัตราไหลน้ำดิบสาย B",
+      "station": "RWS1",
+      "kind": "line"
+    },
+    {
+      "code": "RW2_LINE_C",
+      "name": "อัตราไหลน้ำดิบสาย C",
+      "station": "RWS2",
+      "kind": "line"
+    },
+    {
+      "code": "RW2_LINE_D",
+      "name": "อัตราไหลน้ำดิบสาย D",
+      "station": "RWS2",
+      "kind": "line"
+    },
+    {
+      "code": "TPS_MAIN",
+      "name": "อัตราไหลสูบส่งรวม",
+      "station": "TPS",
+      "kind": "line"
+    },
+    {
+      "code": "RW1_P1",
+      "name": "ปั๊มน้ำดิบ RWS1 ตัว 1",
+      "station": "RWS1",
+      "kind": "pump"
+    },
+    {
+      "code": "RW1_P2",
+      "name": "ปั๊มน้ำดิบ RWS1 ตัว 2",
+      "station": "RWS1",
+      "kind": "pump"
+    },
+    {
+      "code": "RW1_P3",
+      "name": "ปั๊มน้ำดิบ RWS1 ตัว 3",
+      "station": "RWS1",
+      "kind": "pump"
+    },
+    {
+      "code": "TPS_V1",
+      "name": "วาล์วปั๊มสูบส่ง 1",
+      "station": "TPS",
+      "kind": "valve"
+    },
+    {
+      "code": "TPS_V2",
+      "name": "วาล์วปั๊มสูบส่ง 2",
+      "station": "TPS",
+      "kind": "valve"
+    },
+    {
+      "code": "TPS_V3",
+      "name": "วาล์วปั๊มสูบส่ง 3",
+      "station": "TPS",
+      "kind": "valve"
+    },
+    {
+      "code": "TPS_V4",
+      "name": "วาล์วปั๊มสูบส่ง 4",
+      "station": "TPS",
+      "kind": "valve"
+    },
+    {
+      "code": "DPS_LINE_1",
+      "name": "อัตราไหลสูบจ่ายสาย 1",
+      "station": "DPS",
+      "kind": "line"
+    },
+    {
+      "code": "DPS_LINE_2",
+      "name": "อัตราไหลสูบจ่ายสาย 2",
+      "station": "DPS",
+      "kind": "line"
+    },
+    {
+      "code": "PAC_PA",
+      "name": "ปั๊ม PAC A",
+      "station": "CDS1",
+      "kind": "pump"
+    },
+    {
+      "code": "PAC_PB",
+      "name": "ปั๊ม PAC B",
+      "station": "CDS1",
+      "kind": "pump"
+    },
+    {
+      "code": "PAC_PC",
+      "name": "ปั๊ม PAC C",
+      "station": "CDS1",
+      "kind": "pump"
+    }
+  ],
+  "signals": [
+    {
+      "code": "RW1A_flow_pv",
+      "equipment": "RW1_LINE_A",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "RW_2FT01A_AI01",
+      "unit": "m3/h",
+      "scale": 3600,
+      "description": "AQ2 ส่ง m³/s → ×3600"
+    },
+    {
+      "code": "RW1B_flow_pv",
+      "equipment": "RW1_LINE_B",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "RW_2FT01B_AI01",
+      "unit": "m3/h",
+      "scale": 3600,
+      "description": "AQ2 ส่ง m³/s → ×3600"
+    },
+    {
+      "code": "RW1_sp",
+      "source": "RW_SP_API",
+      "role": "sp",
+      "tag": "RW1",
+      "unit": "m3/h",
+      "scale": 1,
+      "description": "setpoint รวมของ RWS1"
+    },
+    {
+      "code": "RW2C_flow_pv",
+      "equipment": "RW2_LINE_C",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "FT01_FlwS",
+      "unit": "m3/h",
+      "scale": 1
+    },
+    {
+      "code": "RW2D_flow_pv",
+      "equipment": "RW2_LINE_D",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "Raw_Water_Flow",
+      "unit": "m3/h",
+      "scale": 1
+    },
+    {
+      "code": "RW2_sp",
+      "source": "RW_SP_API",
+      "role": "sp",
+      "tag": "RW2",
+      "unit": "m3/h",
+      "scale": 1,
+      "description": "setpoint รวมของ RWS2"
+    },
+    {
+      "code": "TPS_flow_pv",
+      "equipment": "TPS_MAIN",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "2_7FT01_PV",
+      "unit": "m3/h",
+      "scale": 1
+    },
+    {
+      "code": "RW1_P1_speed",
+      "equipment": "RW1_P1",
+      "source": "AQ2_LATEST",
+      "role": "speed",
+      "tag": "RW_1P01A_Spd_AI01",
+      "unit": "rpm",
+      "scale": 1,
+      "description": "ทำงาน ~550-750 · หยุด ~0"
+    },
+    {
+      "code": "RW1_P2_speed",
+      "equipment": "RW1_P2",
+      "source": "AQ2_LATEST",
+      "role": "speed",
+      "tag": "RW_1P01B_Spd_AI01",
+      "unit": "rpm",
+      "scale": 1,
+      "description": "ตัวสำรอง (ทำงาน ~24% ของเวลาใน dump)"
+    },
+    {
+      "code": "RW1_P3_speed",
+      "equipment": "RW1_P3",
+      "source": "AQ2_LATEST",
+      "role": "speed",
+      "tag": "RW_1P01C_Spd_AI01",
+      "unit": "rpm",
+      "scale": 1
+    },
+    {
+      "code": "TPS_V1_pos",
+      "equipment": "TPS_V1",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "2_7MV02A_PV",
+      "unit": "%",
+      "scale": 1
+    },
+    {
+      "code": "TPS_V2_pos",
+      "equipment": "TPS_V2",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "2_7MV02B_PV",
+      "unit": "%",
+      "scale": 1
+    },
+    {
+      "code": "TPS_V3_pos",
+      "equipment": "TPS_V3",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "3_7MV02C_PV",
+      "unit": "%",
+      "scale": 1
+    },
+    {
+      "code": "TPS_V4_pos",
+      "equipment": "TPS_V4",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "TPS1_P4_rDV4_POS_FB",
+      "unit": "%",
+      "scale": 1,
+      "description": "เปิดช่วงกลางคืน ~00:00-06:00"
+    },
+    {
+      "code": "DPS1_flow_pv",
+      "equipment": "DPS_LINE_1",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "C7ft01a_real",
+      "unit": "m3/h",
+      "scale": 1
+    },
+    {
+      "code": "DPS2_flow_pv",
+      "equipment": "DPS_LINE_2",
+      "source": "AQ2_LATEST",
+      "role": "pv",
+      "tag": "C7ft01b_real",
+      "unit": "m3/h",
+      "scale": 1
+    },
+    {
+      "code": "PAC_PA_stroke",
+      "equipment": "PAC_PA",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "Lime_22P03A_Scale",
+      "unit": "%",
+      "scale": 1,
+      "description": "stroke % (role valve_pct = ค่า % ของอุปกรณ์)"
+    },
+    {
+      "code": "PAC_PB_stroke",
+      "equipment": "PAC_PB",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "Lime_22P03B_Scale",
+      "unit": "%",
+      "scale": 1
+    },
+    {
+      "code": "PAC_PC_stroke",
+      "equipment": "PAC_PC",
+      "source": "AQ2_LATEST",
+      "role": "valve_pct",
+      "tag": "Lime_22P03C_Scale",
+      "unit": "%",
+      "scale": 1
+    }
+  ],
+  "groups": [
+    {
+      "code": "RW1_LINES",
+      "kind": "line",
+      "aggregate": "sum",
+      "swap_window_sec": 0,
+      "description": "RWS1 สาย A+B รวมเป็น flow เดียวเทียบ SP",
+      "members": [
+        {
+          "position": "A",
+          "equipment": "RW1_LINE_A"
+        },
+        {
+          "position": "B",
+          "equipment": "RW1_LINE_B"
+        }
+      ]
+    },
+    {
+      "code": "RW2_LINES",
+      "kind": "line",
+      "aggregate": "sum",
+      "swap_window_sec": 0,
+      "description": "RWS2 สาย C+D",
+      "members": [
+        {
+          "position": "C",
+          "equipment": "RW2_LINE_C"
+        },
+        {
+          "position": "D",
+          "equipment": "RW2_LINE_D"
+        }
+      ]
+    },
+    {
+      "code": "CHEM_DOSE_1",
+      "kind": "redundant",
+      "aggregate": "sum",
+      "swap_window_sec": 300,
+      "description": "ปั๊ม PAC A/B/C · ใน dump B,C ทำงาน (10-36%) A หยุด (~0) → active_on 5%",
+      "members": [
+        {
+          "position": "A",
+          "equipment": "PAC_PA"
+        },
+        {
+          "position": "B",
+          "equipment": "PAC_PB"
+        },
+        {
+          "position": "C",
+          "equipment": "PAC_PC"
+        }
+      ],
+      "active_on": 5
+    },
+    {
+      "code": "RW1_PUMPS",
+      "kind": "redundant",
+      "aggregate": "count_active",
+      "active_on": 300,
+      "swap_window_sec": 120,
+      "description": "ปั๊มน้ำดิบ RWS1 3 ตัว · ทำงาน ≥545 rpm หยุด ≤0 → active_on 300 · 23 พ.ย. 13:21 สลับ A↔B นาทีเดียวกัน",
+      "members": [
+        {
+          "position": "1",
+          "equipment": "RW1_P1"
+        },
+        {
+          "position": "2",
+          "equipment": "RW1_P2"
+        },
+        {
+          "position": "3",
+          "equipment": "RW1_P3"
+        }
+      ]
+    },
+    {
+      "code": "TPS_VALVES",
+      "kind": "redundant",
+      "aggregate": "count_active",
+      "active_on": 15,
+      "swap_window_sec": 600,
+      "description": "วาล์วสูบส่ง 4 ตัว · ทุกคืน ~00:00 ปิด 2 ใน 3 ตัวแรก เปิดตัว 4 · กลับ ~06:00",
+      "members": [
+        {
+          "position": "1",
+          "equipment": "TPS_V1"
+        },
+        {
+          "position": "2",
+          "equipment": "TPS_V2"
+        },
+        {
+          "position": "3",
+          "equipment": "TPS_V3"
+        },
+        {
+          "position": "4",
+          "equipment": "TPS_V4"
+        }
+      ]
+    },
+    {
+      "code": "DPS_LINES",
+      "kind": "line",
+      "aggregate": "sum",
+      "swap_window_sec": 0,
+      "description": "สูบจ่ายสาย 1+2",
+      "members": [
+        {
+          "position": "1",
+          "equipment": "DPS_LINE_1"
+        },
+        {
+          "position": "2",
+          "equipment": "DPS_LINE_2"
+        }
+      ]
+    }
+  ],
+  "detectors": [
+    {
+      "code": "FIFO2_STD",
+      "slot_type": "fifo2",
+      "params": {
+        "k": 3,
+        "window": 29,
+        "for_polls": 2,
+        "stale_sec": 180
+      },
+      "description": "ผล replay 2026-11-26"
+    }
+  ],
+  "rulesets": [
+    {
+      "code": "DEFAULT",
+      "version": 1,
+      "description": "design 07 หัวข้อ 7",
+      "rules": [
+        {
+          "ord": 1,
+          "code": "C0",
+          "when": {
+            "sp_available": false,
+            "can_retry": true
+          },
+          "then": {
+            "retry": true,
+            "case": "none"
+          },
+          "enabled": true,
+          "description": "SP ไม่มี และยัง retry ได้"
+        },
+        {
+          "ord": 2,
+          "code": "C0x",
+          "when": {
+            "sp_available": false
+          },
+          "then": {
+            "status": "no_sp",
+            "severity": "warning",
+            "case": "none"
+          },
+          "enabled": true,
+          "description": "SP ไม่มี"
+        },
+        {
+          "ord": 3,
+          "code": "C7",
+          "when": {
+            "peer_opposite": true,
+            "group_total_ok": true
+          },
+          "then": {
+            "status": "switchover",
+            "check": "self_reset",
+            "severity": "info",
+            "cause": "swap {active_before}→{active_after}",
+            "case": "switchover"
+          },
+          "enabled": true,
+          "description": "อุปกรณ์อื่นในกลุ่มขยับทิศตรงข้าม ผลรวมคงเดิม"
+        },
+        {
+          "ord": 4,
+          "code": "C1",
+          "when": {
+            "case_open": true,
+            "dir_vs_case": "opposite",
+            "pv_on_sp": true
+          },
+          "then": {
+            "status": "back_to_normal",
+            "check": "paired",
+            "case": "close"
+          },
+          "enabled": true,
+          "description": "case เปิดอยู่ ทิศตรงข้าม PV ถึง SP"
+        },
+        {
+          "ord": 5,
+          "code": "C6",
+          "when": {
+            "case_open": true,
+            "dir_vs_case": "same"
+          },
+          "then": {
+            "status": "escalate",
+            "severity": "{severity_by_dir}",
+            "case": "attach"
+          },
+          "enabled": true,
+          "description": "case เปิดอยู่ ทิศเดียวกัน"
+        },
+        {
+          "ord": 6,
+          "code": "C2",
+          "when": {
+            "sp_changed": true,
+            "sp_dir_matches": true,
+            "pv_on_sp": true
+          },
+          "then": {
+            "status": "normal",
+            "check": "self_reset",
+            "case": "none"
+          },
+          "enabled": true,
+          "description": "SP เปลี่ยนทิศเดียวกัน PV ถึง SP"
+        },
+        {
+          "ord": 7,
+          "code": "C3",
+          "when": {
+            "sp_changed": false,
+            "pv_on_sp": true
+          },
+          "then": {
+            "status": "transient",
+            "check": "self_reset",
+            "case": "none"
+          },
+          "enabled": true,
+          "description": "SP ไม่เปลี่ยน PV อยู่ที่ SP"
+        },
+        {
+          "ord": 8,
+          "code": "C4",
+          "when": {
+            "sp_changed": false,
+            "pv_on_sp": false
+          },
+          "then": {
+            "status": "mismatch",
+            "severity": "{severity_by_dir}",
+            "case": "open"
+          },
+          "enabled": true,
+          "description": "SP ไม่เปลี่ยน PV ไม่ถึง SP"
+        },
+        {
+          "ord": 9,
+          "code": "C8",
+          "when": {
+            "peer_opposite": false,
+            "group_total_ok": false
+          },
+          "then": {
+            "status": "mismatch",
+            "severity": "{severity_by_dir}",
+            "case": "open"
+          },
+          "enabled": true,
+          "description": "ผลรวมกลุ่มเปลี่ยน ไม่มีตัวอื่นขึ้นแทน"
+        },
+        {
+          "ord": 10,
+          "code": "C5",
+          "when": {
+            "sp_changed": true,
+            "pv_on_sp": false
+          },
+          "then": {
+            "status": "not_following",
+            "severity": "{severity_by_dir}",
+            "case": "open"
+          },
+          "enabled": true,
+          "description": "SP เปลี่ยน แต่ PV ไม่ตาม"
+        }
+      ]
+    },
+    {
+      "code": "NO_SP",
+      "version": 1,
+      "description": "สำหรับ param ที่ไม่มี SP: DEFAULT ตัด C0/C0x ออก (design 07 หัวข้อ 7 ท้ายตาราง)",
+      "rules": [
+        {
+          "ord": 1,
+          "code": "C7",
+          "when": {
+            "peer_opposite": true,
+            "group_total_ok": true
+          },
+          "then": {
+            "status": "switchover",
+            "check": "self_reset",
+            "severity": "info",
+            "cause": "swap {active_before}→{active_after}",
+            "case": "switchover"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 2,
+          "code": "C1",
+          "when": {
+            "case_open": true,
+            "dir_vs_case": "opposite",
+            "pv_on_sp": true
+          },
+          "then": {
+            "status": "back_to_normal",
+            "check": "paired",
+            "case": "close"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 3,
+          "code": "C1g",
+          "when": {
+            "case_open": true,
+            "dir_vs_case": "opposite",
+            "group_total_restored": true
+          },
+          "then": {
+            "status": "back_to_normal",
+            "check": "paired",
+            "case": "close"
+          },
+          "enabled": true,
+          "description": "C1 ระดับกลุ่ม: ผลรวมกลุ่มกลับมาเท่าก่อนเปิด case (design 07 หัวข้อ 6)"
+        },
+        {
+          "ord": 4,
+          "code": "C6",
+          "when": {
+            "case_open": true,
+            "dir_vs_case": "same"
+          },
+          "then": {
+            "status": "escalate",
+            "severity": "{severity_by_dir}",
+            "case": "attach"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 5,
+          "code": "C2",
+          "when": {
+            "sp_changed": true,
+            "sp_dir_matches": true,
+            "pv_on_sp": true
+          },
+          "then": {
+            "status": "normal",
+            "check": "self_reset",
+            "case": "none"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 6,
+          "code": "C3",
+          "when": {
+            "sp_changed": false,
+            "pv_on_sp": true
+          },
+          "then": {
+            "status": "transient",
+            "check": "self_reset",
+            "case": "none"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 7,
+          "code": "C4",
+          "when": {
+            "sp_changed": false,
+            "pv_on_sp": false
+          },
+          "then": {
+            "status": "mismatch",
+            "severity": "{severity_by_dir}",
+            "case": "open"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 8,
+          "code": "C8",
+          "when": {
+            "peer_opposite": false,
+            "group_total_ok": false
+          },
+          "then": {
+            "status": "mismatch",
+            "severity": "{severity_by_dir}",
+            "case": "open"
+          },
+          "enabled": true
+        },
+        {
+          "ord": 9,
+          "code": "C5",
+          "when": {
+            "sp_changed": true,
+            "pv_on_sp": false
+          },
+          "then": {
+            "status": "not_following",
+            "severity": "{severity_by_dir}",
+            "case": "open"
+          },
+          "enabled": true
+        }
+      ]
+    }
+  ],
+  "sinks": [
+    {
+      "code": "LOG_ONLY",
+      "slot_type": "log_only",
+      "params": {
+        "level": "info"
+      },
+      "description": "shadow 1–2 วันก่อนเปิด sink จริง"
+    }
+  ],
+  "params": [
+    {
+      "code": "RW1_flow",
+      "scope": "group",
+      "pv_role": "pv",
+      "sp_signal": "RW1_sp",
+      "group": "RW1_LINES",
+      "detector": "FIFO2_STD",
+      "ruleset": "DEFAULT",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "severity": {
+        "by_dir": {
+          "+": "warning",
+          "-": "critical"
+        }
+      },
+      "settle": {
+        "settle_sec": 300,
+        "retry_sec": 60,
+        "max_tries": 3
+      },
+      "merge_sec": 120,
+      "enabled": false,
+      "description": "RWS1 สาย A/B รวม เทียบ SP"
+    },
+    {
+      "code": "RW2_flow",
+      "scope": "group",
+      "pv_role": "pv",
+      "sp_signal": "RW2_sp",
+      "group": "RW2_LINES",
+      "detector": "FIFO2_STD",
+      "ruleset": "DEFAULT",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "severity": {
+        "by_dir": {
+          "+": "warning",
+          "-": "critical"
+        }
+      },
+      "settle": {
+        "settle_sec": 300,
+        "retry_sec": 60,
+        "max_tries": 3
+      },
+      "merge_sec": 120,
+      "enabled": false,
+      "description": "RWS2 สาย C/D รวม เทียบ SP"
+    },
+    {
+      "code": "TPS_flow",
+      "scope": "equipment",
+      "pv_signal": "TPS_flow_pv",
+      "equipment": "TPS_MAIN",
+      "detector": "FIFO2_STD",
+      "ruleset": "NO_SP",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "severity": {
+        "by_dir": {
+          "+": "warning",
+          "-": "warning"
+        }
+      },
+      "settle": {
+        "settle_sec": 300
+      },
+      "merge_sec": 120,
+      "enabled": false,
+      "description": "TPS ไม่มี SP"
+    },
+    {
+      "code": "CHEM_DOSE_1_valve",
+      "scope": "group",
+      "pv_role": "valve_pct",
+      "group": "CHEM_DOSE_1",
+      "detector": "FIFO2_STD",
+      "ruleset": "NO_SP",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "severity": {
+        "by_dir": {
+          "+": "info",
+          "-": "warning"
+        }
+      },
+      "settle": {
+        "settle_sec": 300,
+        "case_timeout_sec": 86400
+      },
+      "merge_sec": 300,
+      "enabled": false,
+      "description": "ปั๊ม PAC A/B/C (tag จาก tagdump 26 พ.ย.)"
+    },
+    {
+      "code": "RW1_pumps",
+      "scope": "group",
+      "pv_role": "speed",
+      "group": "RW1_PUMPS",
+      "detector": "FIFO2_STD",
+      "ruleset": "NO_SP",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "enabled": false,
+      "severity": {
+        "by_dir": {
+          "+": "info",
+          "-": "warning"
+        }
+      },
+      "settle": {
+        "settle_sec": 180,
+        "case_timeout_sec": 86400
+      },
+      "merge_sec": 120,
+      "description": "ปั๊มน้ำดิบ RWS1 ติด/ดับ/สลับ"
+    },
+    {
+      "code": "TPS_valves",
+      "scope": "group",
+      "pv_role": "valve_pct",
+      "group": "TPS_VALVES",
+      "detector": "FIFO2_STD",
+      "ruleset": "NO_SP",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "enabled": false,
+      "severity": {
+        "by_dir": {
+          "+": "info",
+          "-": "info"
+        }
+      },
+      "settle": {
+        "settle_sec": 600,
+        "case_timeout_sec": 43200
+      },
+      "merge_sec": 600,
+      "description": "วาล์วสูบส่ง · รอบกลางคืนจะเกิด event ทุกคืน (ยังไม่มีกฎ OP)"
+    },
+    {
+      "code": "DPS_flow",
+      "scope": "group",
+      "pv_role": "pv",
+      "group": "DPS_LINES",
+      "detector": "FIFO2_STD",
+      "ruleset": "NO_SP",
+      "tolerance_source": "SIGMA3",
+      "sink": "LOG_ONLY",
+      "enabled": false,
+      "severity": {
+        "by_dir": {
+          "+": "warning",
+          "-": "warning"
+        }
+      },
+      "settle": {
+        "settle_sec": 300
+      },
+      "merge_sec": 120,
+      "description": "สูบจ่ายสาย 1+2 · replay: สาย 1 เตือนเท็จ ~7/วัน"
+    }
+  ]
+}
