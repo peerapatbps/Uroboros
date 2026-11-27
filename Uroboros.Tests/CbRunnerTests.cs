@@ -183,6 +183,22 @@ namespace Uroboros.Tests
             Assert.Equal((0, 0, 0), (t.Params, t.Read, _latestCalls));
             Assert.Empty(t.Errors);
             Assert.Contains(_log.Lines, l => l.Contains("no runnable param", StringComparison.Ordinal));
+            Assert.False(t.IsTotalReadFailure);           // nothing to read is not a failure
+        }
+
+        [Fact]
+        public async Task Source_Unreachable_Is_A_Total_Read_Failure()
+        {
+            Import(_sample);
+            _aq2Down = true;                              // e.g. off-site: no endpoint answers
+            var t = await Tick(Runner());
+            Assert.Equal((3, 0), (t.Params, t.Read));
+            Assert.True(t.ReadErrors > 0);
+            Assert.True(t.IsTotalReadFailure);
+
+            _aq2Down = false;
+            _now = T0.AddMinutes(1);
+            Assert.False((await Tick(Runner())).IsTotalReadFailure);
         }
 
         [Fact]

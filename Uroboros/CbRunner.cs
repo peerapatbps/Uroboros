@@ -229,6 +229,9 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
             "params={0} read={1} read_err={2} written={3} seeded={4} steps={5} triggers={6} verdicts={7} retries={8} timeout_closed={9} errors={10}{11}",
             Params, Read, ReadErrors, Written, Seeded, Steps, Triggers, Verdicts, Retries, TimedOut, Errors.Count,
             Rebuilt ? " (rebuilt rev=" + Rev + ")" : "");
+
+        /// <summary>Params to run but not one signal could be read (source down / off-site) → the task run counts as failed.</summary>
+        public bool IsTotalReadFailure => Params > 0 && Read == 0 && ReadErrors > 0;
     }
 
     /// <summary>
@@ -627,6 +630,9 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
             ctx.Log.Info("[CB] " + r.Summary());
             foreach (var e in r.Errors.Take(10)) ctx.Log.Warn("[CB] " + e);
             if (r.Errors.Count > 10) ctx.Log.Warn($"[CB] … {r.Errors.Count - 10} more errors");
+            if (r.IsTotalReadFailure)
+                throw new InvalidOperationException(
+                    $"no signal could be read ({r.ReadErrors} read errors): {r.Errors.FirstOrDefault()}");
         }
     }
 }
