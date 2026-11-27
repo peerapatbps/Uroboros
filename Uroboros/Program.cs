@@ -2167,15 +2167,24 @@ public sealed class AquadatPingTask : IEngineTask
     // Sync stage-0 pending records (synced=0) back to Aquadat
     private static async Task SyncPendingAsync(EngineContext ctx, CancellationToken ct)
     {
-        // aquadat2 (ADFS SAML + REST) write path — opt in with AQ2_WRITE=1. Default stays the
-        // old aquadat GraphQL path below until the cutover is signed off.
-        if (string.Equals(Environment.GetEnvironmentVariable("AQ2_WRITE"), "1", StringComparison.Ordinal))
+        // AQ2_WRITE picks where the stage-0 backup goes:
+        //   0 / unset → aquadat1 (GraphQL) only
+        //   1         → aquadat2 (ADFS SAML + REST) only
+        //   2         → both. aquadat1 is primary: it alone decides synced=1 and the stage. aquadat2
+        //               is a best-effort mirror of each batch aquadat1 accepted — a v2 failure is logged
+        //               and never retried; a v1 failure stops the batch before v2 is called, so v2 is
+        //               only sent once, after v1 takes the batch on a later ping.
+        var aq2Write = (Environment.GetEnvironmentVariable("AQ2_WRITE") ?? "").Trim();
+        if (aq2Write == "1")
         {
             await SyncPendingAquadat2Async(ctx, ct).ConfigureAwait(false);
             return;
         }
+        bool mirrorV2 = aq2Write == "2";
+        Uroboros.Aquadat2Session? v2Session = null;
+        bool v2Tried = false;
 
-        ctx.Log.Info("[SYNC] Starting pending records sync to Aquadat");
+        ctx.Log.Info($"[SYNC] Starting pending records sync to Aquadat{(mirrorV2 ? " (+ aquadat2 mirror)" : "")}");
         try
         {
             var dbPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data.db");
@@ -2225,6 +2234,32 @@ public sealed class AquadatPingTask : IEngineTask
                 {
                     ctx.Log.Error(ex, "[SYNC] Batch write failed, will retry next ping cycle");
                     return; // stay stage 2, retry when ping fires again
+                }
+
+                if (mirrorV2)
+                {
+                    // best effort, after v1 accepted the batch — never affects synced flag or stage
+                    try
+                    {
+                        if (!v2Tried)
+                        {
+                            v2Tried = true;
+                            v2Session = await Uroboros.Aquadat2Session.GetSharedAsync(
+                                log: m => ctx.Log.Info(m), ct: ct).ConfigureAwait(false);
+                            if (v2Session is null)
+                                ctx.Log.Warn("[SYNC/AQ2-mirror] aquadat2 login failed — mirror skipped for this sync run");
+                        }
+                        if (v2Session is not null)
+                        {
+                            await Uroboros.Aquadat2WriteCollector.WritePendingAsync(v2Session, rows, ct).ConfigureAwait(false);
+                            ctx.Log.Info($"[SYNC/AQ2-mirror] Mirrored {rows.Count} records to aquadat2");
+                        }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        ctx.Log.Warn($"[SYNC/AQ2-mirror] {rows.Count} records not mirrored (not retried): {ex.Message}");
+                    }
                 }
             }
         }

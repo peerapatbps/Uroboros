@@ -31,7 +31,7 @@ namespace Uroboros
     ///
     /// Safety: aquadat2 is AD-backed — login once per run (LoginWithRefreshAsync honours AQ2_MAX_TRIES).
     /// Live writes mutate PROD, so <see cref="Aquadat2WriteCollector.WritePendingAsync"/> is only reached
-    /// when the caller passes send:true (the sync loop gates it behind env AQ2_WRITE=1).
+    /// when the caller passes send:true (the sync loop gates it behind env AQ2_WRITE=1 = v2 only, or 2 = v1 primary + v2 mirror).
     /// </summary>
     public sealed class Aquadat2Session : IDisposable
     {
