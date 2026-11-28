@@ -375,7 +375,19 @@ namespace Uroboros.Tests
             var b = m["signals"]!.AsArray().Single(x => x!["signal"]!.GetValue<string>() == "RW1B_flow_pv")!;
             Assert.Null(b["last"]!["center"]); // NaN while seeding → null, not invalid JSON
 
-            Assert.Contains(Ok("GET", "/api/cb/monitor")["params"]!.AsArray(), p => p!["code"]!.GetValue<string>() == "RW1_flow" && p["has_samples"]!.GetValue<bool>());
+            var index = Ok("GET", "/api/cb/monitor")["params"]!.AsArray();
+            var rw1 = index.Single(p => p!["code"]!.GetValue<string>() == "RW1_flow")!;
+            Assert.True(rw1["has_samples"]!.GetValue<bool>());
+            Assert.Equal((3.0, "RW1_LINES"), (rw1["k"]!.GetValue<double>(), rw1["group"]!.GetValue<string>()));
+            // every watched signal is listed (group members in position order), with the latest sample when there is one
+            var sigs = rw1["signals"]!.AsArray();
+            Assert.Equal(new[] { "RW1A_flow_pv", "RW1B_flow_pv" }, sigs.Select(x => x!["signal"]!.GetValue<string>()));
+            Assert.Equal("m3/h", sigs[0]!["unit"]!.GetValue<string>());
+            Assert.Equal(15604, sigs[0]!["last"]!["value"]!.GetValue<double>());
+            Assert.Equal("FSNL", sigs[1]!["last"]!["phase"]!.GetValue<string>());
+            var quiet = index.First(p => p!["code"]!.GetValue<string>() != "RW1_flow")!;
+            Assert.NotEmpty(quiet["signals"]!.AsArray());
+            Assert.All(quiet["signals"]!.AsArray(), x => Assert.Null(x!["last"]));
             Assert.Equal(404, Call("GET", "/api/cb/monitor/NOPE").Status);
         }
     }

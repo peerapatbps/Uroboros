@@ -215,15 +215,28 @@ namespace Uroboros
 
         public static CbVerdict Evaluate(IEnumerable<CbRule> rules, IReadOnlyDictionary<string, object?> facts,
                                          IReadOnlyDictionary<string, string?> context)
+            => Evaluate(rules, null, facts, context);
+
+        /// <summary>
+        /// Rules first (if any); when the param has no ruleset or no rule matched, the param's default_then
+        /// (cb_param.default_then_json) is the verdict: the detector result as is. Neither → unmatched.
+        /// </summary>
+        public static CbVerdict Evaluate(IEnumerable<CbRule> rules, JsonObject? defaultThen,
+                                         IReadOnlyDictionary<string, object?> facts, IReadOnlyDictionary<string, string?> context)
         {
             var rule = Match(rules, facts);
-            if (rule is null)
-                return new CbVerdict(null, null, false, UnmatchedStatus, null, null, null, "none", Array.Empty<string>());
+            if (rule is not null) return Render(rule.Id, rule.Code, rule.Then, facts, context);
+            if (defaultThen is not null) return Render(null, null, defaultThen, facts, context) with { Retry = false };
+            return new CbVerdict(null, null, false, UnmatchedStatus, null, null, null, "none", Array.Empty<string>());
+        }
 
+        private static CbVerdict Render(long? ruleId, string? ruleCode, JsonObject then,
+                                        IReadOnlyDictionary<string, object?> facts, IReadOnlyDictionary<string, string?> context)
+        {
             var unresolved = new List<string>();
             string? T(string key)
             {
-                if (rule.Then[key] is not JsonValue v || !v.TryGetValue<string>(out var s)) return null;
+                if (then[key] is not JsonValue v || !v.TryGetValue<string>(out var s)) return null;
                 return Placeholder.Replace(s, m =>
                 {
                     var name = m.Groups[1].Value;
@@ -234,8 +247,8 @@ namespace Uroboros
                 });
             }
 
-            var retry = rule.Then["retry"] is JsonValue rv && rv.TryGetValue<bool>(out var rb) && rb;
-            return new CbVerdict(rule.Id, rule.Code, retry, T("status"), T("check"), T("cause"), T("severity"),
+            var retry = then["retry"] is JsonValue rv && rv.TryGetValue<bool>(out var rb) && rb;
+            return new CbVerdict(ruleId, ruleCode, retry, T("status"), T("check"), T("cause"), T("severity"),
                 T("case") ?? "none", unresolved.Distinct().ToList());
         }
 
@@ -423,8 +436,9 @@ namespace Uroboros
                 e.Dir, e.CheckTries, Int(settle, "max_tries", 0), p.SpSignalId is not null,
                 e.SpBefore, spNow, pvNow, tol, caseDir, members, g?.Aggregate, g?.ActiveOn, groupTol, caseTotalBefore));
 
-            var ruleset = _s.Rulesets.Single(r => r.Id == p.RulesetId);
-            var rules = CbRuleEngine.Load(_s, ruleset.Id);
+            var ruleset = p.RulesetId is { } rsId ? _s.Rulesets.Single(r => r.Id == rsId) : null;
+            var rules = ruleset is null ? new List<CbRule>() : CbRuleEngine.Load(_s, ruleset.Id);
+            var defaultThen = p.DefaultThenJson is { } dt ? JsonNode.Parse(dt) as JsonObject : null;
             var context = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["dir"] = e.Dir.ToString(),
@@ -433,7 +447,7 @@ namespace Uroboros
                 ["severity_by_dir"] = severity["by_dir"] is JsonObject bd && bd[e.Dir.ToString()] is JsonValue sv
                                       && sv.TryGetValue<string>(out var sev) ? sev : null,
             };
-            var verdict = CbRuleEngine.Evaluate(rules, facts.ToMatchMap(), context);
+            var verdict = CbRuleEngine.Evaluate(rules, defaultThen, facts.ToMatchMap(), context);
             var factsJson = FactsDocument(facts, spNow, pvNow, tol, sigmaHat, members, errors, verdict, ruleset);
 
             if (verdict.Retry)
@@ -452,7 +466,7 @@ namespace Uroboros
                 u.ApplyVerdict(e.Id, new EventVerdict(
                     verdict.Status, verdict.Check, verdict.Cause, verdict.Severity, verdict.RuleId,
                     FactsJson: factsJson, SpAfter: spNow, Pv: pvNow, Tol: tol,
-                    CaseAction: verdict.CaseAction, RulesetVersion: ruleset.Version), By);
+                    CaseAction: verdict.CaseAction, RulesetVersion: ruleset?.Version), By);
                 return _cases?.Apply(u, e.Id);
             });
             return new CheckOutcome(e.Id, "verdict", verdict, facts, null, caseOutcome);
@@ -466,7 +480,7 @@ namespace Uroboros
         }
 
         private static string FactsDocument(CbFacts f, double? spNow, double? pvNow, double? tol, double? sigmaHat,
-            List<MemberView>? members, List<string> errors, CbVerdict v, CbRulesetRow rs)
+            List<MemberView>? members, List<string> errors, CbVerdict v, CbRulesetRow? rs)
         {
             var o = new JsonObject();
             foreach (var (k, val) in f.ToMatchMap())
@@ -486,9 +500,9 @@ namespace Uroboros
                     ["position"] = m.Position, ["before"] = m.Before, ["after"] = m.After,
                     ["trigger_dir"] = m.TriggerDir?.ToString(), ["sigma_hat"] = m.SigmaHat,
                 }).ToArray());
-            o["rule"] = v.RuleCode;
-            o["ruleset"] = rs.Code;
-            o["ruleset_version"] = rs.Version;
+            o["rule"] = v.RuleCode; // null + a status = default_then
+            o["ruleset"] = rs?.Code;
+            o["ruleset_version"] = rs?.Version;
             if (v.Unresolved.Count > 0) o["unresolved"] = new JsonArray(v.Unresolved.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
             if (errors.Count > 0) o["input_errors"] = new JsonArray(errors.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
             return o.ToJsonString(FactsJson);

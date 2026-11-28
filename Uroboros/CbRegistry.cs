@@ -36,9 +36,9 @@ namespace Uroboros
                                    bool Enabled, string? Description);
     public sealed record CbSinkRow(long Id, string Code, long SlotTypeId, string ParamsJson, string? Description);
     public sealed record CbParamRow(long Id, string Code, string Scope, long? PvSignalId, string? PvRole, long? SpSignalId,
-                                    long? EquipmentId, long? GroupId, long DetectorId, long RulesetId,
+                                    long? EquipmentId, long? GroupId, long DetectorId, long? RulesetId,
                                     long? ToleranceSourceId, long SinkId, string? SeverityJson, string? SettleJson,
-                                    int MergeSec, bool Enabled, string? Description);
+                                    int MergeSec, bool Enabled, string? Description, string? DefaultThenJson = null);
 
     public sealed class CbRegistrySnapshot
     {
@@ -157,7 +157,8 @@ namespace Uroboros
         public string? Equipment { get; set; }
         public string? Group { get; set; }
         public string Detector { get; set; } = "";
-        public string Ruleset { get; set; } = "";
+        public string? Ruleset { get; set; }
+        public JsonNode? DefaultThen { get; set; }
         public string? ToleranceSource { get; set; }
         public string Sink { get; set; } = "";
         public JsonNode? Severity { get; set; }
@@ -325,7 +326,7 @@ CREATE TABLE IF NOT EXISTS cb_param (
   equipment_id        INTEGER REFERENCES cb_equipment(id),
   group_id            INTEGER REFERENCES cb_group(id),
   detector_id         INTEGER NOT NULL REFERENCES cb_detector(id),
-  ruleset_id          INTEGER NOT NULL REFERENCES cb_ruleset(id),
+  ruleset_id          INTEGER REFERENCES cb_ruleset(id),
   tolerance_source_id INTEGER REFERENCES cb_source(id),
   sink_id             INTEGER NOT NULL REFERENCES cb_sink(id),
   severity_json       TEXT,
@@ -333,6 +334,7 @@ CREATE TABLE IF NOT EXISTS cb_param (
   merge_sec           INTEGER NOT NULL DEFAULT 0,
   enabled             INTEGER NOT NULL DEFAULT 1,
   description         TEXT,
+  default_then_json   TEXT,
   CHECK ((scope = 'equipment' AND equipment_id IS NOT NULL AND group_id IS NULL AND pv_signal_id IS NOT NULL)
       OR (scope = 'group'     AND group_id IS NOT NULL AND equipment_id IS NULL AND pv_role IS NOT NULL))
 );
@@ -346,7 +348,17 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
         {
             using var c = Open();
             Exec(c, Ddl);
+            if (Migrate(c)) Exec(c, Ddl); // indexes go with a rebuilt table
         }
+
+        /// <summary>
+        /// Brings an older cb_* schema up to <see cref="Ddl"/> where CREATE IF NOT EXISTS cannot:
+        /// cb_param.ruleset_id became nullable (ruleset optional) and gained default_then_json.
+        /// True when a table was rebuilt (caller re-runs the DDL for its indexes).
+        /// </summary>
+        internal static bool Migrate(SqliteConnection c)
+            => CbSchemaMigration.RebuildIfNeeded(c, Ddl, "cb_param",
+                cols => cols.TryGetValue("ruleset_id", out var nn) && nn || !cols.ContainsKey("default_then_json"));
 
         // -------------------------------------------------------------- read
 
@@ -384,11 +396,12 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
             Read(c, tx, "SELECT id, code, slot_type_id, params_json, description FROM cb_sink ORDER BY id",
                 r => s.Sinks.Add(new(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetString(3), Str(r, 4))));
             Read(c, tx, @"SELECT id, code, scope, pv_signal_id, pv_role, sp_signal_id, equipment_id, group_id, detector_id,
-                                 ruleset_id, tolerance_source_id, sink_id, severity_json, settle_json, merge_sec, enabled, description
+                                 ruleset_id, tolerance_source_id, sink_id, severity_json, settle_json, merge_sec, enabled, description,
+                                 default_then_json
                           FROM cb_param ORDER BY id",
                 r => s.Params.Add(new(r.GetInt64(0), r.GetString(1), r.GetString(2), Lng(r, 3), Str(r, 4), Lng(r, 5),
-                                      Lng(r, 6), Lng(r, 7), r.GetInt64(8), r.GetInt64(9), Lng(r, 10), r.GetInt64(11),
-                                      Str(r, 12), Str(r, 13), r.GetInt32(14), r.GetInt64(15) != 0, Str(r, 16))));
+                                      Lng(r, 6), Lng(r, 7), r.GetInt64(8), Lng(r, 9), Lng(r, 10), r.GetInt64(11),
+                                      Str(r, 12), Str(r, 13), r.GetInt32(14), r.GetInt64(15) != 0, Str(r, 16), Str(r, 17))));
             return s;
         }
 
@@ -447,7 +460,7 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
                 {
                     Code = p.Code, Scope = p.Scope, PvSignal = Opt(sig, p.PvSignalId), PvRole = p.PvRole,
                     SpSignal = Opt(sig, p.SpSignalId), Equipment = Opt(eq, p.EquipmentId), Group = Opt(grp, p.GroupId),
-                    Detector = det[p.DetectorId], Ruleset = rs[p.RulesetId], ToleranceSource = Opt(src, p.ToleranceSourceId),
+                    Detector = det[p.DetectorId], Ruleset = Opt(rs, p.RulesetId), DefaultThen = NodeOpt(p.DefaultThenJson), ToleranceSource = Opt(src, p.ToleranceSourceId),
                     Sink = snk[p.SinkId], Severity = NodeOpt(p.SeverityJson), Settle = NodeOpt(p.SettleJson),
                     MergeSec = p.MergeSec, Enabled = p.Enabled, Description = p.Description
                 }).ToList(),
@@ -598,14 +611,15 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
             var prm = Upsert(c, tx, counts, "cb_param",
                 new[] { "scope", "pv_signal_id", "pv_role", "sp_signal_id", "equipment_id", "group_id", "detector_id",
                         "ruleset_id", "tolerance_source_id", "sink_id", "severity_json", "settle_json", "merge_sec",
-                        "enabled", "description" },
+                        "enabled", "description", "default_then_json" },
                 d.Params.Select(p => (p.Code, new object?[]
                 {
                     p.Scope, p.PvSignal is null ? null : sig[p.PvSignal], p.PvRole,
                     p.SpSignal is null ? null : sig[p.SpSignal], p.Equipment is null ? null : eq[p.Equipment],
-                    p.Group is null ? null : grp[p.Group], det[p.Detector], rs[p.Ruleset],
+                    p.Group is null ? null : grp[p.Group], det[p.Detector], p.Ruleset is null ? null : rs[p.Ruleset],
                     p.ToleranceSource is null ? null : src[p.ToleranceSource], snk[p.Sink],
-                    CompactOpt(p.Severity), CompactOpt(p.Settle), p.MergeSec, p.Enabled ? 1 : 0, p.Description
+                    CompactOpt(p.Severity), CompactOpt(p.Settle), p.MergeSec, p.Enabled ? 1 : 0, p.Description,
+                    CompactOpt(p.DefaultThen)
                 })));
 
             // group members: no one references them → replace per group
@@ -925,7 +939,9 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
             Dictionary<string, int> det, Dictionary<string, int> rs, Dictionary<string, int> snk, Dictionary<string, int> slot)
         {
             Ref(det, x.Detector, p + ".detector", "detector");
-            Ref(rs, x.Ruleset, p + ".ruleset", "ruleset");
+            if (x.Ruleset is not null) Ref(rs, x.Ruleset, p + ".ruleset", "ruleset");
+            else if (x.DefaultThen is not JsonObject)
+                _e.Add(new CbError(p + ".default_then", "required when the param has no ruleset (otherwise no verdict can ever be made)"));
             Ref(snk, x.Sink, p + ".sink", "sink");
 
             if (x.ToleranceSource is not null && Ref(src, x.ToleranceSource, p + ".tolerance_source", "source")
@@ -1015,6 +1031,71 @@ CREATE INDEX IF NOT EXISTS ix_cb_rule_ruleset     ON cb_rule(ruleset_id, ord);
             if (map.ContainsKey(code)) return true;
             _e.Add(new CbError(path, $"unknown {what} '{code}'"));
             return false;
+        }
+    }
+
+    /// <summary>
+    /// SQLite cannot drop NOT NULL or add a constrained column in place, so a table whose live columns are older than
+    /// its CREATE statement is rebuilt (sqlite.org/lang_altertable.html "making other kinds of table schema changes"):
+    /// foreign keys off → create new → copy common columns → drop old → rename → foreign_key_check → commit.
+    /// Rows that reference the table keep their ids. Indexes go with the old table: re-run the DDL afterwards.
+    /// </summary>
+    internal static class CbSchemaMigration
+    {
+        public static bool RebuildIfNeeded(SqliteConnection c, string ddl, string table,
+                                           Func<IReadOnlyDictionary<string, bool>, bool> needs)
+        {
+            var cols = Columns(c, null, table);
+            if (cols.Count == 0 || !needs(cols)) return false;
+
+            var head = "CREATE TABLE IF NOT EXISTS " + table + " (";
+            var start = ddl.IndexOf(head, StringComparison.Ordinal);
+            var end = start < 0 ? -1 : ddl.IndexOf("\n);", start, StringComparison.Ordinal);
+            if (end < 0) throw new InvalidOperationException($"no CREATE TABLE for {table} in the DDL");
+            var tmp = table + "__rebuild";
+            var create = "CREATE TABLE " + tmp + " (" + ddl.Substring(start + head.Length, end + 3 - (start + head.Length));
+
+            Exec(c, null, "PRAGMA foreign_keys = OFF");
+            try
+            {
+                using var tx = c.BeginTransaction();
+                Exec(c, tx, "DROP TABLE IF EXISTS " + tmp);
+                Exec(c, tx, create);
+                var common = string.Join(", ", Columns(c, tx, tmp).Keys.Where(cols.ContainsKey));
+                Exec(c, tx, $"INSERT INTO {tmp} ({common}) SELECT {common} FROM {table}");
+                Exec(c, tx, "DROP TABLE " + table);
+                Exec(c, tx, $"ALTER TABLE {tmp} RENAME TO {table}");
+                using (var chk = c.CreateCommand())
+                {
+                    chk.Transaction = tx;
+                    chk.CommandText = "PRAGMA foreign_key_check";
+                    using var r = chk.ExecuteReader();
+                    if (r.Read()) throw new InvalidOperationException($"rebuild of {table} breaks a foreign key in {r.GetString(0)}");
+                }
+                tx.Commit();
+            }
+            finally { Exec(c, null, "PRAGMA foreign_keys = ON"); }
+            return true;
+        }
+
+        /// <summary>column name → NOT NULL, in table order.</summary>
+        private static Dictionary<string, bool> Columns(SqliteConnection c, SqliteTransaction? tx, string table)
+        {
+            var d = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = $"PRAGMA table_info({table})";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) d[r.GetString(1)] = r.GetInt64(3) != 0;
+            return d;
+        }
+
+        private static void Exec(SqliteConnection c, SqliteTransaction? tx, string sql)
+        {
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
         }
     }
 }

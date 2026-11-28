@@ -395,8 +395,8 @@ namespace Uroboros
                 p = s.Params.SingleOrDefault(x => x.Code == paramCode) ?? throw new ApiError(404, "not_found", $"param '{paramCode}' not found");
             var rs = rsCode != null
                 ? s.Rulesets.SingleOrDefault(r => r.Code == rsCode) ?? throw new ApiError(404, "not_found", $"ruleset '{rsCode}' not found")
-                : p != null ? s.Rulesets.Single(r => r.Id == p.RulesetId)
-                : throw new ApiError(400, "param_or_ruleset", "send param (uses its ruleset + severity) or ruleset");
+                : p != null ? (p.RulesetId is { } prs ? s.Rulesets.Single(r => r.Id == prs) : null) // null = param without rules
+                : throw new ApiError(400, "param_or_ruleset", "send param (uses its ruleset + default_then + severity) or ruleset");
 
             var facts = new Dictionary<string, object?>(StringComparer.Ordinal);
             var known = new CbFacts(null, null, null, null, null, null, false, null, 0, null, null, null, null, null, null).ToMatchMap().Keys.ToHashSet();
@@ -421,10 +421,12 @@ namespace Uroboros
             {
                 ["dir"] = dirText, ["param"] = p?.Code, ["severity_by_dir"] = severityByDir,
             };
-            var rules = CbRuleEngine.Load(s, rs.Id);
-            var verdict = CbRuleEngine.Evaluate(rules, facts, ctx);
+            var rules = rs is null ? new List<CbRule>() : CbRuleEngine.Load(s, rs.Id);
+            // a param's default_then only when testing the param itself (not another ruleset picked for it)
+            var defaultThen = rsCode is null && p?.DefaultThenJson is { } dt ? JsonNode.Parse(dt) as JsonObject : null;
+            var verdict = CbRuleEngine.Evaluate(rules, defaultThen, facts, ctx);
             // every rule in ord order: which `when` keys did not hold (null fact = not applicable = fails)
-            var trace = s.Rules.Where(r => r.RulesetId == rs.Id).OrderBy(r => r.Ord).Select(r =>
+            var trace = s.Rules.Where(r => rs != null && r.RulesetId == rs.Id).OrderBy(r => r.Ord).Select(r =>
             {
                 var when = JsonNode.Parse(r.WhenJson)!.AsObject();
                 var failed = when.Where(kv => !(facts.TryGetValue(kv.Key, out var f) && CbRuleEngine.FactMatches(f, kv.Value)))
@@ -434,11 +436,12 @@ namespace Uroboros
             return Ok(new
             {
                 ok = true,
-                ruleset = rs.Code,
-                ruleset_version = rs.Version,
+                ruleset = rs?.Code,
+                ruleset_version = rs?.Version,
                 param = p?.Code,
                 dir = dirText,
                 matched_rule = verdict.RuleCode,
+                used_default_then = verdict.RuleCode is null && defaultThen is not null,
                 verdict = new
                 {
                     status = verdict.Status, check = verdict.Check, cause = verdict.Cause, severity = verdict.Severity,
@@ -643,13 +646,54 @@ namespace Uroboros
         private CbApiResponse MonitorIndex()
         {
             var s = _reg.Load();
+            var withSamples = _board.Params;
+            var equipment = s.Equipment.ToDictionary(x => x.Id);
+            var rulesets = s.Rulesets.ToDictionary(x => x.Id, x => x.Code);
+            static double? F(double v) => double.IsFinite(v) ? v : null;
             return Ok(new
             {
                 ok = true,
                 running = _board.LastPublishAt is { } lp && (DateTimeOffset.UtcNow - lp).TotalMinutes < 5,
                 last_publish = _board.LastPublishAt is { } lp2 ? Iso(lp2) : null,
-                @params = s.Params.Select(p => new { code = p.Code, enabled = p.Enabled, has_samples = _board.Params.Contains(p.Code) }),
+                // one entry per registry param: what it watches + the latest detector sample of each signal
+                // (AlarmMonitor table; cbadmin reads code / enabled / has_samples)
+                @params = s.Params.Select(p =>
+                {
+                    var det = s.Detectors.Single(d => d.Id == p.DetectorId);
+                    double? k = JsonNode.Parse(det.ParamsJson) is JsonObject dp && dp["k"] is JsonValue kv && kv.TryGetValue<double>(out var kd) ? kd : null;
+                    var last = _board.Of(p.Code, 1).ToDictionary(x => x.Signal, x => x.Samples.Count > 0 ? x.Samples[^1] : null);
+                    return new
+                    {
+                        code = p.Code, enabled = p.Enabled, has_samples = withSamples.Contains(p.Code),
+                        description = p.Description, scope = p.Scope, group = s.Groups.FirstOrDefault(g => g.Id == p.GroupId)?.Code,
+                        detector = det.Code, k, ruleset = p.RulesetId is { } rid ? rulesets[rid] : null,
+                        signals = WatchedSignals(s, p).Select(sig =>
+                        {
+                            var eq = sig.EquipmentId is { } eid && equipment.TryGetValue(eid, out var e) ? e : null;
+                            var d = last.TryGetValue(sig.Code, out var ls) ? ls : null;
+                            return new
+                            {
+                                signal = sig.Code, tag = sig.Tag, unit = sig.Unit, equipment = eq?.Code, name = eq?.Name,
+                                last = d is null ? null : new
+                                {
+                                    t = Iso(d.T), t_ms = d.T.ToUnixTimeMilliseconds(), value = d.Value, phase = d.Phase,
+                                    center = F(d.Center), eff_sigma = F(d.EffSigma), z = F(d.Z),
+                                    outlier = d.Outlier, alarm = d.Alarm, suppressed = d.Suppressed,
+                                },
+                            };
+                        }),
+                    };
+                }),
             });
+        }
+
+        /// <summary>Signals the runner feeds to the detector for a param (same choice as CbRunner): the pv signal, or the group members' pv_role signals.</summary>
+        private static IEnumerable<CbSignalRow> WatchedSignals(CbRegistrySnapshot s, CbParamRow p)
+        {
+            if (p.GroupId is null)
+                return s.Signals.Where(x => x.Id == p.PvSignalId);
+            return s.GroupMembers.Where(m => m.GroupId == p.GroupId).OrderBy(m => m.Position, StringComparer.Ordinal)
+                .SelectMany(m => s.Signals.Where(x => x.EquipmentId == m.EquipmentId && x.Role == p.PvRole).Take(1));
         }
 
         private CbApiResponse Monitor(string paramCode, int n)

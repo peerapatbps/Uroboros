@@ -25,7 +25,7 @@ namespace Uroboros
                                  string? Status, string? CheckResult, string? Cause, string? Severity, string? FactsJson,
                                  double? SpBefore, double? SpAfter, double? Pv, double? Tol,
                                  DateTimeOffset? CheckDue, int CheckTries, string? AckBy, DateTimeOffset? AckAt,
-                                 long? RuleId, long RulesetId, int RulesetVersion, long? CaseId, string? CaseAction,
+                                 long? RuleId, long? RulesetId, int? RulesetVersion, long? CaseId, string? CaseAction,
                                  DateTimeOffset? CaseDoneAt,
                                  DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
@@ -130,8 +130,8 @@ CREATE TABLE IF NOT EXISTS ev_event (
   ack_by          TEXT,
   ack_at          INTEGER,
   rule_id         INTEGER REFERENCES cb_rule(id),
-  ruleset_id      INTEGER NOT NULL REFERENCES cb_ruleset(id),
-  ruleset_version INTEGER NOT NULL,
+  ruleset_id      INTEGER REFERENCES cb_ruleset(id),
+  ruleset_version INTEGER,
   case_id         INTEGER REFERENCES ev_case(id),
   case_action     TEXT CHECK (case_action IS NULL OR case_action IN ('none','open','attach','close','switchover')),
   case_done_at    INTEGER,
@@ -204,6 +204,11 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             using var cmd = c.CreateCommand();
             cmd.CommandText = CbRegistryStore.Ddl + Ddl;
             cmd.ExecuteNonQuery();
+            // ruleset is optional (param without rules): older files have NOT NULL ruleset columns
+            var rebuilt = CbRegistryStore.Migrate(c);
+            rebuilt |= CbSchemaMigration.RebuildIfNeeded(c, Ddl, "ev_event",
+                cols => cols.TryGetValue("ruleset_id", out var a) && a || cols.TryGetValue("ruleset_version", out var b) && b);
+            if (rebuilt) cmd.ExecuteNonQuery(); // indexes go with a rebuilt table
         }
 
         /// <summary>Unit of work: everything inside commits together or not at all.</summary>
@@ -269,10 +274,16 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             if (e.Dir is not ('+' or '-')) throw new ArgumentException($"event dir must be + or -, got '{e.Dir}'");
             if (e.TriggerIds.Count == 0) throw new ArgumentException("event needs at least one trigger");
 
-            // group + ruleset + version snapshot from the registry row of the param
-            long? groupId = null; long rulesetId = 0; int version = 0; var found = false;
-            Read("SELECT p.group_id, p.ruleset_id, r.version FROM cb_param p JOIN cb_ruleset r ON r.id = p.ruleset_id WHERE p.id = $p",
-                r => { groupId = r.IsDBNull(0) ? null : r.GetInt64(0); rulesetId = r.GetInt64(1); version = r.GetInt32(2); found = true; },
+            // group + ruleset + version snapshot from the registry row of the param (no ruleset = null, null)
+            long? groupId = null; long? rulesetId = null; int? version = null; var found = false;
+            Read("SELECT p.group_id, p.ruleset_id, r.version FROM cb_param p LEFT JOIN cb_ruleset r ON r.id = p.ruleset_id WHERE p.id = $p",
+                r =>
+                {
+                    groupId = r.IsDBNull(0) ? null : r.GetInt64(0);
+                    rulesetId = r.IsDBNull(1) ? null : r.GetInt64(1);
+                    version = r.IsDBNull(2) ? null : r.GetInt32(2);
+                    found = true;
+                },
                 ("$p", e.ParamId));
             if (!found) throw new InvalidOperationException($"cb_param {e.ParamId} not found");
 
@@ -467,7 +478,7 @@ BEGIN SELECT RAISE(ABORT, 'ev_audit is append-only'); END;
             S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9),
             D(r, 10), D(r, 11), D(r, 12), D(r, 13),
             L(r, 14) is { } due ? Ms(due) : null, r.GetInt32(15), S(r, 16), L(r, 17) is { } ack ? Ms(ack) : null,
-            L(r, 18), r.GetInt64(19), r.GetInt32(20), L(r, 21), S(r, 22), L(r, 23) is { } cd ? Ms(cd) : null,
+            L(r, 18), L(r, 19), L(r, 20) is { } rv ? (int)rv : null, L(r, 21), S(r, 22), L(r, 23) is { } cd ? Ms(cd) : null,
             Ms(r.GetInt64(24)), Ms(r.GetInt64(25)));
 
         private const string CaseCols = @"id, scope, param_id, group_id, state, t_open, t_close, duration_sec, close_reason,

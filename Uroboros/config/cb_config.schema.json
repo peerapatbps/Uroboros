@@ -141,25 +141,41 @@
             "group_total_restored": { "type": "boolean" }
           }
         },
-        "then": {
-          "type": "object",
-          "required": ["case"],
-          "additionalProperties": false,
-          "properties": {
-            "retry":    { "type": "boolean" },
-            "status":   { "type": "string", "minLength": 1, "maxLength": 64 },
-            "check":    { "type": "string", "minLength": 1, "maxLength": 64 },
-            "cause":    { "type": "string", "minLength": 1, "maxLength": 200 },
-            "severity": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "case":     { "enum": ["none", "open", "attach", "close", "switchover"] }
-          }
-        }
+        "then": { "$ref": "#/$defs/rule_then" }
+      }
+    },
+
+    "rule_then": {
+      "type": "object",
+      "required": ["case"],
+      "additionalProperties": false,
+      "properties": {
+        "retry":    { "type": "boolean" },
+        "status":   { "type": "string", "minLength": 1, "maxLength": 64 },
+        "check":    { "type": "string", "minLength": 1, "maxLength": 64 },
+        "cause":    { "type": "string", "minLength": 1, "maxLength": 200 },
+        "severity": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "case":     { "enum": ["none", "open", "attach", "close", "switchover"] }
+      }
+    },
+
+    "default_then": {
+      "description": "Verdict when the param has no ruleset or no rule matched: the detector result as is. Same fields and {placeholders} as rule.then, without retry.",
+      "type": ["object", "null"],
+      "required": ["case"],
+      "additionalProperties": false,
+      "properties": {
+        "status":   { "type": "string", "minLength": 1, "maxLength": 64 },
+        "check":    { "type": "string", "minLength": 1, "maxLength": 64 },
+        "cause":    { "type": "string", "minLength": 1, "maxLength": 200 },
+        "severity": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "case":     { "enum": ["none", "open", "attach", "close", "switchover"] }
       }
     },
 
     "param": {
       "type": "object",
-      "required": ["code", "scope", "detector", "ruleset", "sink", "merge_sec", "enabled"],
+      "required": ["code", "scope", "detector", "sink", "merge_sec", "enabled"],
       "additionalProperties": false,
       "properties": {
         "code": { "$ref": "#/$defs/code" },
@@ -170,7 +186,8 @@
         "equipment": { "$ref": "#/$defs/code_ref" },
         "group": { "$ref": "#/$defs/code_ref" },
         "detector": { "$ref": "#/$defs/code" },
-        "ruleset": { "$ref": "#/$defs/code" },
+        "ruleset": { "$ref": "#/$defs/code_ref", "description": "optional: rules/thresholds people add later. Absent = default_then only." },
+        "default_then": { "$ref": "#/$defs/default_then" },
         "tolerance_source": { "$ref": "#/$defs/code_ref" },
         "sink": { "$ref": "#/$defs/code" },
         "severity": {
