@@ -147,6 +147,14 @@ namespace Uroboros
                     case "monitor":
                         if (method == "GET") return seg.Length == 1 ? MonitorIndex() : Monitor(seg[1], q.Int("n", 120, 1, CbMonitorBoard.Capacity));
                         break;
+                    case "test":
+                        if (seg.Length == 2 && seg[1] == "signal")
+                        {
+                            if (method == "GET") return TestSignals();
+                            if (method == "POST") return TestInject(body);
+                            if (method == "DELETE") return TestClear(q.Str("signal"));
+                        }
+                        break;
                     default:
                         if (Entities.Contains(seg[0]))
                         {
@@ -178,6 +186,7 @@ namespace Uroboros
                 "GET /api/cb/events?state=&status=&severity=&param=&group=&since=&limit=", "GET /api/cb/events/{id}", "POST /api/cb/events/{id}/ack",
                 "GET /api/cb/cases?state=&param=&since=&limit=", "GET /api/cb/cases/{id}", "POST /api/cb/cases/{id}/close",
                 "GET /api/cb/summary", "GET /api/cb/monitor", "GET /api/cb/monitor/{param}?n=",
+                "GET|POST /api/cb/test/signal", "DELETE /api/cb/test/signal?signal=",
             },
             entities = Entities,
         });
@@ -421,6 +430,16 @@ namespace Uroboros
             {
                 ["dir"] = dirText, ["param"] = p?.Code, ["severity_by_dir"] = severityByDir,
             };
+            // equipment placeholders as the checker fills them ({equipment_name}, {position}, {group})
+            if (p?.EquipmentId is { } eqId && s.Equipment.SingleOrDefault(x => x.Id == eqId) is { } eq)
+            {
+                ctx["equipment"] = eq.Code;
+                ctx["equipment_name"] = eq.Name;
+                var mem = s.GroupMembers.Where(m => m.EquipmentId == eq.Id)
+                    .Select(m => (M: m, G: s.Groups.Single(x => x.Id == m.GroupId))).Where(x => x.G.ActiveOn is not null).ToList();
+                if (mem.Count == 1) { ctx["position"] = mem[0].M.Position; ctx["group"] = mem[0].G.Code; }
+            }
+            else if (p?.GroupId is { } gid) ctx["group"] = s.Groups.SingleOrDefault(x => x.Id == gid)?.Code;
             var rules = rs is null ? new List<CbRule>() : CbRuleEngine.Load(s, rs.Id);
             // a param's default_then only when testing the param itself (not another ruleset picked for it)
             var defaultThen = rsCode is null && p?.DefaultThenJson is { } dt ? JsonNode.Parse(dt) as JsonObject : null;
@@ -446,6 +465,7 @@ namespace Uroboros
                 {
                     status = verdict.Status, check = verdict.Check, cause = verdict.Cause, severity = verdict.Severity,
                     @case = verdict.CaseAction, retry = verdict.Retry, unresolved = verdict.Unresolved,
+                    title = verdict.Title, playlist = verdict.Playlist, hold_sec = verdict.HoldSec, announces = verdict.Announces,
                 },
                 unknown_facts = unknown,
                 trace,
@@ -685,6 +705,85 @@ namespace Uroboros
                     };
                 }),
             });
+        }
+
+        // ================================================================== test mode (LabVenture SCADA tab)
+
+        private static object TestView(CbTestSignalEntry e) => new
+        {
+            signal = e.Signal, value = e.Value, injected_at = Iso(e.InjectedAt), expires_at = Iso(e.ExpiresAt), note = e.Note,
+        };
+
+        /// <summary>Fake values now, cb alarms on the board, and every signal an enabled param watches (what can be faked).</summary>
+        private CbApiResponse TestSignals()
+        {
+            var s = _reg.Load();
+            var now = DateTimeOffset.UtcNow;
+            var slot = s.SlotTypes.ToDictionary(x => x.Id);
+            var sinks = s.Sinks.ToDictionary(x => x.Id);
+            var rulesets = s.Rulesets.ToDictionary(x => x.Id, x => x.Code);
+            var equipment = s.Equipment.ToDictionary(x => x.Id);
+            var watch = s.Params.SelectMany(p => WatchedSignals(s, p).Select(sig => (P: p, Sig: sig))).ToList();
+            var signals = watch.GroupBy(x => x.Sig.Code, StringComparer.Ordinal).Select(g =>
+            {
+                var sig = g.First().Sig;
+                var eq = sig.EquipmentId is { } eid && equipment.TryGetValue(eid, out var e) ? e : null;
+                var memberOf = eq is null ? null : s.GroupMembers.Where(m => m.EquipmentId == eq.Id)
+                    .Select(m => s.Groups.Single(x => x.Id == m.GroupId)).Where(x => x.ActiveOn is not null).Select(x => new { code = x.Code, active_on = x.ActiveOn }).FirstOrDefault();
+                var last = g.Select(x => _board.Of(x.P.Code, 1).Where(b => b.Signal == sig.Code).SelectMany(b => b.Samples).LastOrDefault())
+                    .FirstOrDefault(x => x != null);
+                return new
+                {
+                    signal = sig.Code, tag = sig.Tag, unit = sig.Unit, equipment = eq?.Code, name = eq?.Name, station = eq?.Station,
+                    group = memberOf,
+                    last = last is null ? null : new { t = Iso(last.T), value = last.Value },
+                    @params = g.Select(x =>
+                    {
+                        var det = s.Detectors.Single(d => d.Id == x.P.DetectorId);
+                        int? forPolls = JsonNode.Parse(det.ParamsJson) is JsonObject dp && dp["for_polls"] is JsonValue fv && fv.TryGetValue<double>(out var fd) ? (int)fd : null;
+                        var sink = sinks[x.P.SinkId];
+                        return new
+                        {
+                            code = x.P.Code, enabled = x.P.Enabled, description = x.P.Description,
+                            ruleset = x.P.RulesetId is { } rid ? rulesets[rid] : null,
+                            sink = sink.Code, sink_type = slot[sink.SlotTypeId].Code, for_polls = forPolls,
+                        };
+                    }),
+                };
+            }).OrderBy(x => x.station).ThenBy(x => x.signal, StringComparer.Ordinal).ToList();
+
+            return Ok(new
+            {
+                ok = true,
+                now = Iso(now),
+                last_tick_at = CbRunnerTask.LastTickAt is { } lt ? Iso(lt) : null,
+                items = CbTestOverlay.Snapshot(now).Select(TestView),
+                alarms = CbAlarmBoard.Active(now),
+                signals,
+            });
+        }
+
+        private CbApiResponse TestInject(string? body)
+        {
+            var b = ParseObject(body);
+            var code = Str(b, "signal") ?? throw new ApiError(400, "signal_required", "signal (cb signal code) required");
+            if (b["value"] is not JsonValue vv || !vv.TryGetValue<double>(out var value) || !double.IsFinite(value))
+                throw new ApiError(400, "bad_value", "value must be a number");
+            var ttl = b["ttl_min"] is JsonValue tv && tv.TryGetValue<double>(out var td) ? (int)td : 15;
+            var s = _reg.Load();
+            if (s.Signals.All(x => x.Code != code)) throw new ApiError(404, "not_found", $"signal '{code}' not found");
+            var users = s.Params.Where(p => p.Enabled && WatchedSignals(s, p).Any(x => x.Code == code)).Select(p => p.Code).ToList();
+            if (users.Count == 0) throw new ApiError(400, "not_watched", $"no enabled param watches '{code}' — the fake value would do nothing");
+            var e = CbTestOverlay.Set(code, value, ttl, Str(b, "note"), DateTimeOffset.UtcNow);
+            Console.WriteLine($"[CB-TEST] inject {code} = {value} until {e.ExpiresAt.ToOffset(TimeSpan.FromHours(7)):HH:mm:ss} {e.Note}");
+            return Ok(new { ok = true, item = TestView(e), @params = users });
+        }
+
+        private static CbApiResponse TestClear(string? signal)
+        {
+            var removed = CbTestOverlay.Clear(signal);
+            Console.WriteLine($"[CB-TEST] clear {signal ?? "all"} -> {removed}");
+            return Ok(new { ok = true, removed });
         }
 
         /// <summary>Signals the runner feeds to the detector for a param (same choice as CbRunner): the pv signal, or the group members' pv_role signals.</summary>

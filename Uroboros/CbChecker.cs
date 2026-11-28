@@ -91,7 +91,8 @@ namespace Uroboros
         bool? SpAvailable, bool? CanRetry, bool? SpChanged, char? SpDir, bool? SpDirMatches, bool? PvOnSp,
         bool CaseOpen, string? DirVsCase, int Tries,
         string? ActiveBefore, string? ActiveAfter, bool? PeerOpposite, bool? GroupTotalOk,
-        double? GroupTotalBefore, double? GroupTotalAfter, bool? GroupTotalRestored = null)
+        double? GroupTotalBefore, double? GroupTotalAfter, bool? GroupTotalRestored = null,
+        bool? WasActive = null, bool? IsActive = null)
     {
         /// <summary>Values the rule engine matches on (and templates can use).</summary>
         public Dictionary<string, object?> ToMatchMap() => new(StringComparer.Ordinal)
@@ -110,6 +111,8 @@ namespace Uroboros
             ["peer_opposite"] = PeerOpposite,
             ["group_total_ok"] = GroupTotalOk,
             ["group_total_restored"] = GroupTotalRestored,
+            ["was_active"] = WasActive,
+            ["is_active"] = IsActive,
         };
     }
 
@@ -168,6 +171,15 @@ namespace Uroboros
                 activeBefore, activeAfter, peerOpposite, groupTotalOk, totalBefore, totalAfter, groupTotalRestored);
         }
 
+        /// <summary>
+        /// Equipment-scope on/off state: was_active / is_active from the trigger's value before vs the PV now,
+        /// against the active_on of the group the equipment belongs to (value ≥ active_on = active). Null when unknown.
+        /// </summary>
+        public static CbFacts WithSelfActive(CbFacts f, double? before, double? now, double? activeOn)
+            => activeOn is { } on
+                ? f with { WasActive = before is { } b ? b >= on : null, IsActive = now is { } n ? n >= on : null }
+                : f;
+
         private static string? Active(IReadOnlyList<MemberView> ms, Func<MemberView, double?> v, double on)
             => ms.Any(m => v(m) is null) ? null
              : string.Concat(ms.Where(m => v(m) >= on).Select(m => m.Position).OrderBy(p => p, StringComparer.Ordinal));
@@ -192,7 +204,12 @@ namespace Uroboros
     public sealed record CbRule(long Id, int Ord, string Code, JsonObject When, JsonObject Then);
 
     public sealed record CbVerdict(long? RuleId, string? RuleCode, bool Retry, string? Status, string? Check, string? Cause,
-                                   string? Severity, string CaseAction, IReadOnlyList<string> Unresolved);
+                                   string? Severity, string CaseAction, IReadOnlyList<string> Unresolved,
+                                   string? Title = null, IReadOnlyList<string>? Playlist = null, int? HoldSec = null)
+    {
+        /// <summary>A verdict a person should hear/see (then.title or then.playlist set) — what alarm sinks forward.</summary>
+        public bool Announces => !string.IsNullOrWhiteSpace(Title) || Playlist is { Count: > 0 };
+    }
 
     public static class CbRuleEngine
     {
@@ -235,8 +252,10 @@ namespace Uroboros
         {
             var unresolved = new List<string>();
             string? T(string key)
+                => then[key] is JsonValue v && v.TryGetValue<string>(out var s) ? Fill(s) : null;
+
+            string Fill(string s)
             {
-                if (then[key] is not JsonValue v || !v.TryGetValue<string>(out var s)) return null;
                 return Placeholder.Replace(s, m =>
                 {
                     var name = m.Groups[1].Value;
@@ -248,8 +267,14 @@ namespace Uroboros
             }
 
             var retry = then["retry"] is JsonValue rv && rv.TryGetValue<bool>(out var rb) && rb;
+            // playlist = clip ids (with {placeholders}); ids are [a-z0-9_] on the audio side, so lower-case here
+            var playlist = then["playlist"] is JsonArray pa
+                ? pa.OfType<JsonValue>().Select(x => x.TryGetValue<string>(out var ps) ? Fill(ps).Trim().ToLowerInvariant() : "")
+                    .Where(x => x.Length > 0).ToList()
+                : null;
+            int? holdSec = then["hold_sec"] is JsonValue hv && hv.TryGetValue<double>(out var hd) ? (int)hd : null;
             return new CbVerdict(ruleId, ruleCode, retry, T("status"), T("check"), T("cause"), T("severity"),
-                T("case") ?? "none", unresolved.Distinct().ToList());
+                T("case") ?? "none", unresolved.Distinct().ToList(), T("title"), playlist, holdSec);
         }
 
         private static bool Same(object? fact, JsonNode? want)
@@ -318,6 +343,15 @@ namespace Uroboros
         private CbParamRow ParamById(long id) => _s.Params.Single(p => p.Id == id);
         private CbGroupRow? GroupOf(CbParamRow p) => p.GroupId is { } g ? _s.Groups.Single(x => x.Id == g) : null;
 
+        /// <summary>
+        /// Value of a signal as the checker sees it: a test-mode fake (CbTestOverlay, LabVenture SCADA tab) wins over
+        /// the source, so a test judges the injected value; otherwise the input box.
+        /// </summary>
+        private async Task<ValuePoint?> ReadAsync(string signal, DateTimeOffset t, CancellationToken ct)
+            => CbTestOverlay.Get(signal, _now()) is { } fake
+                ? new ValuePoint(t, fake.Value)
+                : await _input.ReadAsync(signal, t, ct).ConfigureAwait(false);
+
         private static JsonObject Obj(string? json) => json is null ? new JsonObject() : JsonNode.Parse(json)!.AsObject();
 
         private static int Int(JsonObject o, string name, int fallback)
@@ -343,7 +377,7 @@ namespace Uroboros
             // SP at trigger time (before the change is judged); read outside the DB transaction
             double? spBefore = null;
             if (p.SpSignalId is { } spId)
-                spBefore = (await _input.ReadAsync(_s.Signals.Single(x => x.Id == spId).Code, t.T, ct).ConfigureAwait(false))?.Value;
+                spBefore = (await ReadAsync(_s.Signals.Single(x => x.Id == spId).Code, t.T, ct).ConfigureAwait(false))?.Value;
 
             return _rt.Run(u =>
             {
@@ -380,13 +414,14 @@ namespace Uroboros
             var severity = Obj(p.SeverityJson);
             var triggers = _rt.TriggersOf(e.Id);
             var errors = new List<string>();
+            var testEvent = CbTestOverlay.IsTestEvent(e.Id);
 
             // SP now
             double? spNow = null;
             if (p.SpSignalId is { } spId)
             {
                 var spCode = _s.Signals.Single(x => x.Id == spId).Code;
-                spNow = (await _input.ReadAsync(spCode, now, ct).ConfigureAwait(false))?.Value;
+                spNow = (await ReadAsync(spCode, now, ct).ConfigureAwait(false))?.Value;
                 if (spNow is null) errors.Add($"{spCode}: {_input.LastError(spCode)}");
             }
 
@@ -397,7 +432,7 @@ namespace Uroboros
             if (g is null)
             {
                 var pvCode = _s.Signals.Single(x => x.Id == p.PvSignalId).Code;
-                pvNow = (await _input.ReadAsync(pvCode, now, ct).ConfigureAwait(false))?.Value;
+                pvNow = (await ReadAsync(pvCode, now, ct).ConfigureAwait(false))?.Value;
                 if (pvNow is null) errors.Add($"{pvCode}: {_input.LastError(pvCode)}");
             }
             else
@@ -406,7 +441,7 @@ namespace Uroboros
                 foreach (var m in _s.GroupMembers.Where(x => x.GroupId == g.Id).OrderBy(x => x.Position, StringComparer.Ordinal))
                 {
                     var sig = _s.Signals.First(x => x.EquipmentId == m.EquipmentId && x.Role == p.PvRole);
-                    var after = (await _input.ReadAsync(sig.Code, now, ct).ConfigureAwait(false))?.Value;
+                    var after = (await ReadAsync(sig.Code, now, ct).ConfigureAwait(false))?.Value;
                     if (after is null) errors.Add($"{sig.Code}: {_input.LastError(sig.Code)}");
                     var last = triggers.Where(t => t.EquipmentId == m.EquipmentId).OrderBy(t => t.T).ThenBy(t => t.Id).LastOrDefault();
                     // a member that did not trigger did not change → its value before = its value now
@@ -436,6 +471,25 @@ namespace Uroboros
                 e.Dir, e.CheckTries, Int(settle, "max_tries", 0), p.SpSignalId is not null,
                 e.SpBefore, spNow, pvNow, tol, caseDir, members, g?.Aggregate, g?.ActiveOn, groupTol, caseTotalBefore));
 
+            // equipment scope: the group the equipment is a member of (with active_on) gives its on/off state + position
+            var eq = p.EquipmentId is { } eqId ? _s.Equipment.SingleOrDefault(x => x.Id == eqId) : null;
+            CbGroupMemberRow? membership = null;
+            CbGroupRow? memberGroup = null;
+            if (g is null && eq is not null)
+            {
+                var ms = _s.GroupMembers.Where(m => m.EquipmentId == eq.Id)
+                    .Select(m => (M: m, G: _s.Groups.Single(x => x.Id == m.GroupId)))
+                    .Where(x => x.G.ActiveOn is not null).ToList();
+                if (ms.Count == 1) (membership, memberGroup) = ms[0];
+                else if (ms.Count > 1)
+                    errors.Add($"equipment {eq.Code} is in {ms.Count} groups with active_on ({string.Join(", ", ms.Select(x => x.G.Code))}): was_active/is_active not set");
+                var before = triggers.OrderBy(t => t.T).ThenBy(t => t.Id).FirstOrDefault()?.Before;
+                // test mode: the pump's real state does not matter — it counts as running before the injected value,
+                // so a fake below active_on says "stopped" and one above it says "changed" (real events use the real value)
+                if (testEvent && memberGroup?.ActiveOn is { } on) before = Math.Max(before ?? on, on);
+                facts = CbFactsBuilder.WithSelfActive(facts, before, pvNow, memberGroup?.ActiveOn);
+            }
+
             var ruleset = p.RulesetId is { } rsId ? _s.Rulesets.Single(r => r.Id == rsId) : null;
             var rules = ruleset is null ? new List<CbRule>() : CbRuleEngine.Load(_s, ruleset.Id);
             var defaultThen = p.DefaultThenJson is { } dt ? JsonNode.Parse(dt) as JsonObject : null;
@@ -443,12 +497,15 @@ namespace Uroboros
             {
                 ["dir"] = e.Dir.ToString(),
                 ["param"] = p.Code,
-                ["group"] = g?.Code,
+                ["group"] = g?.Code ?? memberGroup?.Code,
+                ["equipment"] = eq?.Code,
+                ["equipment_name"] = eq?.Name,
+                ["position"] = membership?.Position,
                 ["severity_by_dir"] = severity["by_dir"] is JsonObject bd && bd[e.Dir.ToString()] is JsonValue sv
                                       && sv.TryGetValue<string>(out var sev) ? sev : null,
             };
             var verdict = CbRuleEngine.Evaluate(rules, defaultThen, facts.ToMatchMap(), context);
-            var factsJson = FactsDocument(facts, spNow, pvNow, tol, sigmaHat, members, errors, verdict, ruleset);
+            var factsJson = FactsDocument(facts, spNow, pvNow, tol, sigmaHat, members, errors, verdict, ruleset, testEvent);
 
             if (verdict.Retry)
             {
@@ -480,9 +537,10 @@ namespace Uroboros
         }
 
         private static string FactsDocument(CbFacts f, double? spNow, double? pvNow, double? tol, double? sigmaHat,
-            List<MemberView>? members, List<string> errors, CbVerdict v, CbRulesetRow? rs)
+            List<MemberView>? members, List<string> errors, CbVerdict v, CbRulesetRow? rs, bool test = false)
         {
             var o = new JsonObject();
+            if (test) o["test_mode"] = true;   // injected value (LabVenture SCADA tab); was_active forced on
             foreach (var (k, val) in f.ToMatchMap())
                 o[k] = val switch { null => null, bool b => b, int i => i, string s => s, _ => JsonValue.Create(val.ToString()) };
             o["sp_now"] = spNow;
@@ -500,6 +558,8 @@ namespace Uroboros
                     ["position"] = m.Position, ["before"] = m.Before, ["after"] = m.After,
                     ["trigger_dir"] = m.TriggerDir?.ToString(), ["sigma_hat"] = m.SigmaHat,
                 }).ToArray());
+            if (v.Title is not null) o["title"] = v.Title;
+            if (v.Playlist is { Count: > 0 } pl) o["playlist"] = new JsonArray(pl.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
             o["rule"] = v.RuleCode; // null + a status = default_then
             o["ruleset"] = rs?.Code;
             o["ruleset_version"] = rs?.Version;

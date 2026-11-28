@@ -173,7 +173,8 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
 
     /// <summary>What the runner hands a sink. Kind: trigger | verdict | retry | case_timeout.</summary>
     public sealed record CbSinkMessage(string Kind, string Param, DateTimeOffset T, string? Status, string? Severity,
-                                       string? Rule, string? Cause, string? CaseResult, long? EventId, long? CaseId, string Text);
+                                       string? Rule, string? Cause, string? CaseResult, long? EventId, long? CaseId, string Text,
+                                       CbVerdict? Verdict = null, double? Pv = null, string? Unit = null, bool Test = false);
 
     public interface ICbSink
     {
@@ -205,6 +206,7 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
         {
             [LogOnlySink.SlotTypeCode] = p => new LogOnlySink(
                 p.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()! : "info"),
+            [AlarmFeedSink.SlotTypeCode] = AlarmFeedSink.FromParams,
         };
 
         public static IReadOnlyCollection<string> SupportedSlotTypes => Map.Keys;
@@ -454,8 +456,25 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
                 }
             }
 
+            // test mode (CbTestOverlay): a fake value replaces the read one for the detector only, with a fresh time
+            // every tick; it never reaches the window table or the monitor graph. Ended fakes → reseed from the window.
+            var feed = new Dictionary<string, ValuePoint>(live, StringComparer.Ordinal);
+            var test = new HashSet<string>(StringComparer.Ordinal);
+            if (CbTestOverlay.Any)
+                foreach (var sig in b.Params.SelectMany(p => p.Signals).DistinctBy(x => x.Code))
+                    if (CbTestOverlay.Get(sig.Code, now) is { } fake)
+                    {
+                        test.Add(sig.Code);
+                        feed[sig.Code] = new ValuePoint(now, fake.Value);
+                    }
+            var released = CbTestOverlay.TakeReleased();
+            if (released.Count > 0)
+                foreach (var (key, ds) in _det)
+                    if (released.Contains(key.Signal)) ds.NeedsSeed = true;
+
             // 2) window table: upsert + prune (one transaction)
             var written = 0;
+            // live = real reads only (the fakes are in feed): the window stays continuous through a test
             try { written = _win.Upsert(live.Select(kv => (kv.Key, kv.Value)), b.Keep); }
             catch (SqliteException ex) { errors.Add("window upsert: " + ex.Message); }
 
@@ -465,7 +484,8 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
             foreach (var rp in b.Params)
                 foreach (var sig in rp.Signals)
                 {
-                    if (!live.TryGetValue(sig.Code, out var p)) continue;
+                    if (!feed.TryGetValue(sig.Code, out var p)) continue;
+                    var isTest = test.Contains(sig.Code);
                     var ds = _det[(rp.Param.Code, sig.Code)];
                     try
                     {
@@ -491,7 +511,7 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
                         var st = rp.Detector.Step(ds.State, p.T, p.Value);
                         ds.State = st.State;
                         ds.NeedsSeed = st.NeedsSeed;
-                        if (st.Sample is { } sample)
+                        if (st.Sample is { } sample && !isTest)
                         {
                             steps++;
                             _board.Publish(rp.Param.Code, sig.Code, sample);
@@ -500,10 +520,12 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
                         {
                             triggers++;
                             var (_, eventId, merged) = await b.Checker.IngestAsync(rp.Param.Code, sig.Code, t, ct).ConfigureAwait(false);
+                            if (isTest) CbTestOverlay.MarkEvent(eventId, now);
                             rp.Sink.Emit(new CbSinkMessage("trigger", rp.Param.Code, t.T, null, null, null, null, null, eventId, null,
                                 string.Format(CultureInfo.InvariantCulture,
                                     "trigger {0}/{1} dir={2} before={3:0.###} at={4:0.###} z={5:0.##} sigma={6:0.###} event={7}{8}",
-                                    rp.Param.Code, sig.Code, t.Dir, t.Before, t.At, t.Z, t.Sigma, eventId, merged ? " (merged)" : "")), log);
+                                    rp.Param.Code, sig.Code, t.Dir, t.Before, t.At, t.Z, t.Sigma, eventId, merged ? " (merged)" : "")
+                                    + (isTest ? " [TEST]" : "")) with { Test = isTest }, log);
                         }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
@@ -529,7 +551,15 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
                             o.Kind, rp.Param.Code, e.Id, e.Dir, v?.Status ?? "-", v?.Severity ?? "-", v?.RuleCode ?? "-",
                             v?.Cause is { } c ? " cause=\"" + c + "\"" : "",
                             o.Case is { } cs ? $" case={cs.Action}:{cs.Result}" + (cs.CaseId is { } id ? "#" + id.ToString(CultureInfo.InvariantCulture) : "") : "",
-                            o.Note is { } n ? " (" + n + ")" : "")), log);
+                            o.Note is { } n ? " (" + n + ")" : "")) with
+                        {
+                            Verdict = o.Kind == "verdict" ? v : null,
+                            Test = CbTestOverlay.IsTestEvent(e.Id),
+                            Pv = e.Pv,
+                            Unit = rp.Signals.FirstOrDefault(x => x.Id == rp.Param.PvSignalId)?.Unit ?? rp.Signals.FirstOrDefault()?.Unit,
+                        }, log);
+                    // a test-mode event is not a plant event: ack it so it does not wait for a person
+                    if (o.Kind == "verdict" && CbTestOverlay.IsTestEvent(e.Id)) _rt.Ack(e.Id, CbTestOverlay.AckBy);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -607,6 +637,9 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
         public const string TaskName = "cb.runner";
         public const int DefaultIntervalMs = 60000;
 
+        /// <summary>End of the last tick (test mode waits for it after enqueueing cb.runner).</summary>
+        public static DateTimeOffset? LastTickAt { get; private set; }
+
         private static readonly Lazy<CbRunner> Shared = new(() =>
         {
             var r = new CbRunner(
@@ -630,6 +663,13 @@ ON CONFLICT(signal, t) DO UPDATE SET value = excluded.value WHERE value <> exclu
             ctx.Log.Info("[CB] " + r.Summary());
             foreach (var e in r.Errors.Take(10)) ctx.Log.Warn("[CB] " + e);
             if (r.Errors.Count > 10) ctx.Log.Warn($"[CB] … {r.Errors.Count - 10} more errors");
+
+            // alarm_feed raised / expired something → publish now instead of waiting for alarm.eval's next tick
+            CbAlarmBoard.Active(DateTimeOffset.UtcNow);
+            if (CbAlarmBoard.Version > 0 && CbAlarmBoard.Version != AlarmPublisher.LastPublishedCbVersion
+                && !await AlarmPublisher.PublishAsync(ctx.Log, ct).ConfigureAwait(false))
+                ctx.Log.Warn("[CB] alarm feed publish failed (alarm.eval will retry on its next tick)");
+            LastTickAt = DateTimeOffset.UtcNow;   // after the publish: what the room shows now matches this tick
             if (r.IsTotalReadFailure)
                 throw new InvalidOperationException(
                     $"no signal could be read ({r.ReadErrors} read errors): {r.Errors.FirstOrDefault()}");

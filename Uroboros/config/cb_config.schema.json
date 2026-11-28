@@ -138,7 +138,9 @@
             "dir_vs_case":    { "enum": ["same", "opposite"] },
             "peer_opposite":  { "type": "boolean" },
             "group_total_ok": { "type": "boolean" },
-            "group_total_restored": { "type": "boolean" }
+            "group_total_restored": { "type": "boolean" },
+            "was_active":     { "type": "boolean", "description": "equipment scope: value before the change >= active_on of the equipment's group" },
+            "is_active":      { "type": "boolean", "description": "equipment scope: PV now >= active_on of the equipment's group" }
           }
         },
         "then": { "$ref": "#/$defs/rule_then" }
@@ -155,6 +157,9 @@
         "check":    { "type": "string", "minLength": 1, "maxLength": 64 },
         "cause":    { "type": "string", "minLength": 1, "maxLength": 200 },
         "severity": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title":    { "type": "string", "minLength": 1, "maxLength": 200, "description": "alarm text (alarm_feed sink); {placeholders} e.g. {equipment_name}" },
+        "playlist": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "description": "audio clip ids, {placeholders} allowed; lower-cased" },
+        "hold_sec": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "overrides the alarm_feed sink hold_sec" },
         "case":     { "enum": ["none", "open", "attach", "close", "switchover"] }
       }
     },
@@ -169,6 +174,9 @@
         "check":    { "type": "string", "minLength": 1, "maxLength": 64 },
         "cause":    { "type": "string", "minLength": 1, "maxLength": 200 },
         "severity": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title":    { "type": "string", "minLength": 1, "maxLength": 200, "description": "alarm text (alarm_feed sink); {placeholders} e.g. {equipment_name}" },
+        "playlist": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "description": "audio clip ids, {placeholders} allowed; lower-cased" },
+        "hold_sec": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "overrides the alarm_feed sink hold_sec" },
         "case":     { "enum": ["none", "open", "attach", "close", "switchover"] }
       }
     },

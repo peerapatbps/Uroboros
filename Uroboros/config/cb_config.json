@@ -10,7 +10,8 @@
     { "code": "abs", "kind": "tolerance", "schema_file": "abs.schema.json", "description": "แถบค่าสัมบูรณ์ในหน่วยของ signal" },
     { "code": "fifo2", "kind": "detector", "schema_file": "fifo2.schema.json", "description": "FIFO z-score, for_polls ติดกัน" },
     { "code": "log_only", "kind": "sink", "schema_file": "log_only.schema.json", "description": "เขียน log อย่างเดียว (shadow)" },
-    { "code": "bellbeast", "kind": "sink", "schema_file": "bellbeast.schema.json", "description": "ส่งเข้า BellBeast" }
+    { "code": "bellbeast", "kind": "sink", "schema_file": "bellbeast.schema.json", "description": "ส่งเข้า BellBeast" },
+    { "code": "alarm_feed", "kind": "sink", "schema_file": "alarm_feed.schema.json", "description": "verdict ที่มี title/playlist → alarm feed (IoT room, device, MHxView) ผ่าน payload ของ alarm.eval" }
   ],
   "sources": [
     {
@@ -116,7 +117,8 @@
     }
   ],
   "sinks": [
-    { "code": "LOG_ONLY", "slot_type": "log_only", "params": { "level": "info" }, "description": "shadow 1–2 วันก่อนเปิด sink จริง" }
+    { "code": "LOG_ONLY", "slot_type": "log_only", "params": { "level": "info" }, "description": "shadow 1–2 วันก่อนเปิด sink จริง" },
+    { "code": "ALARM_FEED", "slot_type": "alarm_feed", "params": { "zone": "", "hold_sec": 900, "repeat": 2 }, "description": "alarm เข้า IoT room / device · ค้าง 15 นาที" }
   ],
   "params": [
     {

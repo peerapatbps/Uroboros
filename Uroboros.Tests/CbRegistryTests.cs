@@ -79,7 +79,7 @@ namespace Uroboros.Tests
                 var r = _store.Import(_sample, dryRun: false);
                 Assert.True(r.Ok, Fmt(r));
                 Assert.False(r.DryRun);
-                Assert.Equal(10, r.Counts["cb_slot_type"].Added);
+                Assert.Equal(11, r.Counts["cb_slot_type"].Added);
                 Assert.Equal(4, r.Counts["cb_param"].Added);
 
                 var exported = _store.ExportJson();

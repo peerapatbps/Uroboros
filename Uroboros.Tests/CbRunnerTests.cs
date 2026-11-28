@@ -68,6 +68,7 @@ namespace Uroboros.Tests
 
     // ==================================================================== runner against the sample registry
 
+    [Collection("CbAlarmBoard")] // CbTestOverlay / CbAlarmBoard are static
     public sealed class CbRunnerTests : IDisposable
     {
         private static readonly TimeSpan Th = TimeSpan.FromHours(7);
@@ -286,6 +287,47 @@ namespace Uroboros.Tests
             Assert.Equal(ev.Id, c.OpenEventId);
             Assert.Contains(_log.Lines, l => l.Contains("verdict RW1_flow event=" + ev.Id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                                           && l.Contains("rule=C4", StringComparison.Ordinal) && l.Contains("case=open:opened", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task Test_Mode_Fake_Value_Triggers_Without_Touching_Window_Or_Graph_And_Reseeds_On_Clear()
+        {
+            CbTestOverlay.Reset();
+            try
+            {
+                Import(_sample);
+                var r = Runner();
+                var rt = new CbRuntimeStore(_db, () => _now);
+                var w = new CbWindowStore(_db);
+                await Tick(r);
+                _now = T0.AddMinutes(1);
+                await Tick(r);
+                var rowsBefore = w.Load("TPS_flow_pv", 100);
+                var graphBefore = _board.Of("TPS_flow", 100).Single().Samples.Count;
+
+                CbTestOverlay.Set("TPS_flow_pv", 0, 15, "unit test", _now);
+                for (var m = 2; m <= 3; m++) { _now = T0.AddMinutes(m); await Tick(r); }   // for_polls 2
+                var ev = rt.ListEvents(new EventFilter(Limit: 10)).Single();
+                Assert.True(CbTestOverlay.IsTestEvent(ev.Id));
+                Assert.Contains(_log.Lines, l => l.Contains("trigger TPS_flow/TPS_flow_pv", StringComparison.Ordinal) && l.EndsWith("[TEST]", StringComparison.Ordinal));
+                // the fake never reached the window table or the monitor graph
+                Assert.DoesNotContain(w.Load("TPS_flow_pv", 100), p => p.Value == 0);
+                Assert.Equal(rowsBefore.Count + 2, w.Count("TPS_flow_pv"));                  // real rows still written
+                Assert.Equal(graphBefore, _board.Of("TPS_flow", 100).Single().Samples.Count);
+
+                for (var m = 4; m <= 8; m++) { _now = T0.AddMinutes(m); await Tick(r); }   // settle_sec 300 → verdict
+                ev = rt.GetEvent(ev.Id)!;
+                Assert.NotNull(ev.Status);
+                Assert.Equal(CbTestOverlay.AckBy, ev.AckBy);                                 // test event acked by itself
+
+                Assert.Equal(1, CbTestOverlay.Clear("TPS_flow_pv"));
+                _now = T0.AddMinutes(9);
+                var back = await Tick(r);
+                Assert.Equal(0, back.Triggers);                                              // real value back ≠ a change
+                Assert.True(back.Seeded >= 1);
+                Assert.Contains(_log.Lines, l => l.Contains("seeded TPS_flow/TPS_flow_pv from window", StringComparison.Ordinal));
+            }
+            finally { CbTestOverlay.Reset(); }
         }
 
         [Fact]

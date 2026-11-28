@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "alarm_feed: sink, verdicts with then.title / then.playlist become alarms in the BellBeast alarm feed (IoT room, devices, MHxView) via alarm.eval's payload",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "zone":     { "type": "string", "maxLength": 32, "description": "alarm zone for device filtering; empty = every device" },
+    "hold_sec": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "how long an alarm stays active (rule then.hold_sec overrides)" },
+    "repeat":   { "type": "integer", "minimum": 1, "maximum": 10, "description": "playlist repeats on the device" }
+  }
+}

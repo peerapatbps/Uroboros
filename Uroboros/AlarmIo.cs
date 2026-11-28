@@ -220,6 +220,9 @@ namespace Uroboros
 
         public static string PayloadPath => Path.Combine(AppContext.BaseDirectory, "alarm_last_payload.json");
 
+        /// <summary><see cref="CbAlarmBoard.Version"/> at the last publish (cb.runner publishes right away when it moved).</summary>
+        public static long LastPublishedCbVersion { get; private set; } = -1;
+
         public static bool DryRun
         {
             get
@@ -245,7 +248,11 @@ namespace Uroboros
             await Gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var json = BuildPayload(AlarmModeManager.Current, AlarmEngine.LastItems, DateTimeOffset.UtcNow);
+                var now = DateTimeOffset.UtcNow;
+                // alarm engine items + connector box alarms (alarm_feed sink) in one level-based payload
+                var items = AlarmEngine.LastItems.Concat(CbAlarmBoard.Active(now)).ToList();
+                LastPublishedCbVersion = CbAlarmBoard.Version;
+                var json = BuildPayload(AlarmModeManager.Current, items, now);
                 try { File.WriteAllText(PayloadPath, json, new UTF8Encoding(false)); } catch { }
 
                 if (DryRun)

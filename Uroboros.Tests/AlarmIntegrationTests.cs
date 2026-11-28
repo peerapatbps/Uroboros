@@ -13,6 +13,7 @@ using Uroboros;
 using Xunit;
 
 /// <summary>Real sqlite + real HTTP (loopback) — the parts that cannot be tried on-site tomorrow.</summary>
+[Collection("CbAlarmBoard")] // publishes the payload, which also carries CbAlarmBoard (static)
 public sealed class AlarmIntegrationTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "uro_alarm_" + Guid.NewGuid().ToString("N"));

@@ -206,7 +206,7 @@ namespace Uroboros.Tests
         {
             var all = Ok("GET", "/api/cb/schema");
             Assert.Equal("object", all["config"]!["type"]!.GetValue<string>());
-            Assert.Equal(10, all["slot_types"]!.AsArray().Count);
+            Assert.Equal(11, all["slot_types"]!.AsArray().Count);
             var fifo = Ok("GET", "/api/cb/schema/fifo2");
             Assert.Equal("detector", fifo["kind"]!.GetValue<string>());
             Assert.NotNull(fifo["schema"]!["properties"]!["for_polls"]);
