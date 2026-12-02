@@ -1695,6 +1695,27 @@ public sealed class DbDownloadTask : IEngineTask
         Timeout: TimeSpan.FromSeconds(120)
     );
 
+    /// <summary>
+    /// Why data.db must not be replaced now (null = safe): stage ≠ 1, or stage-0 records not yet synced to Aquadat.
+    /// A pending count that cannot be read also blocks (better a stale data.db than lost records).
+    /// </summary>
+    internal static async Task<string?> BlockReasonAsync(int stage, string dbPath, CancellationToken ct)
+    {
+        if (stage != 1) return $"stage={stage} (Aquadat offline/syncing, data.db holds the stage-0 buffer)";
+        if (!File.Exists(dbPath)) return null;
+        try
+        {
+            var pending = await AQtable.CountPendingAsync(dbPath, ct).ConfigureAwait(false);
+            return pending > 0 ? $"{pending} pending stage-0 record(s) not yet synced to Aquadat" : null;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;   // no buffer table yet → nothing pending
+        }
+        catch (Exception ex) { return $"cannot count pending records ({ex.Message})"; }
+    }
+
     private const string DriveFolderId = "1hLIPn9qgjqm4WliNJGsEwmjq78oaXFgm";
     private const string RemoteFileName = "data_ghost.db";
 
@@ -1704,6 +1725,14 @@ public sealed class DbDownloadTask : IEngineTask
         var targetDb = Path.Combine(baseDir, "data.db");
         var backupDb = Path.Combine(baseDir, "data.db.bak");
         var tempDownload = Path.Combine(baseDir, $"{RemoteFileName}.download.tmp");
+
+        // 0) data.db is also the stage-0 buffer (LabVenture → /api/operator/record, synced=0). Replacing it
+        //    while Aquadat is offline/syncing or rows are still pending would throw those records away.
+        if (await BlockReasonAsync(StageManager.Current, targetDb, ct).ConfigureAwait(false) is { } why0)
+        {
+            ctx.Log.Warn($"[DB] download skipped — {why0}");
+            return;
+        }
 
         // 1) init Drive service — throws on failure
         var service = DbUploadModule.GetDriveServiceOrThrow();
@@ -1744,6 +1773,13 @@ public sealed class DbDownloadTask : IEngineTask
 
         try
         {
+            // re-check after the drain: stage or pending rows may have changed during the download
+            if (await BlockReasonAsync(StageManager.Current, targetDb, CancellationToken.None).ConfigureAwait(false) is { } why1)
+            {
+                ctx.Log.Warn($"[DB] swap skipped — {why1}");
+                return;   // finally below deletes the temp file and resumes the engine
+            }
+
             // 3) clear SQLite pools (Microsoft.Data.Sqlite)
             try
             {
@@ -2015,11 +2051,15 @@ public sealed class AquadatPingTask : IEngineTask
 
         sw.Stop();
         var pingMs = (int)sw.ElapsedMilliseconds;
-        ctx.Log.Info($"[PING] Aquadat reachable={reachable} ({pingMs}ms) stage={StageManager.Current}");
-
-        // 2) Stage transition
+        // 2) Stage transition — on the debounced reading (2 pings in a row ≈ 2 min) so a flapping ping
+        //    does not switch LabVenture between direct write and the Uroboros buffer
         int prevStage = StageManager.Current;
-        if (reachable)
+        var stable = StageManager.Ping.Observe(reachable, prevStage);
+        var pend = StageManager.Ping.PendingCount;
+        ctx.Log.Info($"[PING] Aquadat reachable={reachable} ({pingMs}ms) stable={stable}" +
+                     (pend > 0 ? $" (change pending {pend}/{StageManager.Ping.Required})" : "") + $" stage={prevStage}");
+
+        if (stable)
         {
             if (prevStage == 0)
             {
@@ -2483,11 +2523,32 @@ public sealed class WebListener
             // --- routing ---
             if (req.HttpMethod == "GET" && path == "/health")
             {
+                // LabVenture CAR attachments (car_files beside labventure.db, ~40 MB per CAR) + free disk on that drive.
+                // Cached 60 s; never fails /health.
+                object? carFiles = null;
+                try
+                {
+                    var cf = Uroboros.LabVentureStorage.ProbeCached(TimeSpan.FromSeconds(60));
+                    carFiles = new
+                    {
+                        path = cf.Path,
+                        exists = cf.Exists,
+                        files = cf.Files,
+                        bytes = cf.Bytes,
+                        disk_root = cf.DiskRoot,
+                        disk_free_bytes = cf.DiskFreeBytes,
+                        disk_total_bytes = cf.DiskTotalBytes,
+                        error = cf.Error,
+                    };
+                }
+                catch (Exception ex) { carFiles = new { error = ex.Message }; }
+
                 await WriteJsonAsync(hc, 200, new
                 {
                     ok = true,
                     serverTsUtc = _ctx.Clock.UtcNow,
-                    paused = _gate.IsPaused
+                    paused = _gate.IsPaused,
+                    labventure_car_files = carFiles
                 });
                 return;
             }

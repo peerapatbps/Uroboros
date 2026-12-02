@@ -438,4 +438,100 @@ public class ChemLabServiceTests : IDisposable
         // runs once: reopening keeps memberships
         Assert.Equal(2, J(Ok("GET", "/composites/7")["composite"]!).GetProperty("tickets").GetArrayLength());
     }
+
+    // ── 02/12: contract details checked against LabVenture Ruby 755ac42 (routes/chemLab.js callBackend) ──
+
+    private List<(string entity, string action, string? user, string? reason, string ts)> Audit()
+    {
+        var outp = new List<(string, string, string?, string?, string)>();
+        using var conn = new SqliteConnection($"Data Source={_lab};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT entity, action, user, reason, ts FROM LAB_AUDIT ORDER BY id";
+        using var rd = cmd.ExecuteReader();
+        while (rd.Read())
+            outp.Add((rd.GetString(0), rd.GetString(1), rd.IsDBNull(2) ? null : rd.GetString(2), rd.IsDBNull(3) ? null : rd.GetString(3), rd.GetString(4)));
+        return outp;
+    }
+
+    [Fact]
+    public void Undo_Reasons_AreKeptInAudit_WithActorAndProxyTs()
+    {
+        var cid = ReceiveAndComposite();
+        var a1 = J(Ok("POST", $"/composites/{cid}/attempts", FailAttempt(8))["attempts"]!)[0].GetProperty("id").GetInt64();
+        var a2 = J(Ok("POST", $"/composites/{cid}/attempts", FailAttempt(8.5))["attempts"]!)[1].GetProperty("id").GetInt64();
+        Ok("PUT", $"/composites/{cid}/attempts/{a1}", new { test_source = "inhouse", values = new { al2o3 = 8.1 }, param_verdicts = new { al2o3 = "fail" }, verdict = "fail", reason = "พิมพ์ผิด" });
+        Ok("DELETE", $"/composites/{cid}/attempts/{a2}", new { reason = "ตัวอย่างผิด" });
+        Ok("PUT", $"/composites/{cid}/final", new { attempt_id = a1, task_template = Tasks });
+        Ok("DELETE", $"/composites/{cid}/final", new { reason = "เลือกผลผิด" });
+        Ok("DELETE", $"/composites/{cid}/attempts/{a1}");   // reason optional (§4.2)
+
+        var audit = Audit();
+        foreach (var why in new[] { "พิมพ์ผิด", "ตัวอย่างผิด", "เลือกผลผิด" })
+            Assert.Contains(audit, x => x.reason == why);
+        Assert.All(audit, x => Assert.Equal("นักวิทย์ ทดสอบ", x.user)); // actor from the proxy, not the machine
+        Assert.All(audit, x => Assert.Equal(Ts, x.ts));                // ts from the proxy, not Uroboros' clock
+        Assert.Contains(audit, x => x.entity == "attempt" && x.reason == null);
+    }
+
+    [Fact]
+    public void LabTables_OnlyInChemlabDb_NeverInChemDb()
+    {
+        var cid = ReceiveAndComposite();
+        Ok("POST", $"/composites/{cid}/attempts", FailAttempt(8));
+
+        static List<string> LabTables(string db)
+        {
+            using var conn = new SqliteConnection($"Data Source={db};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'LAB\\_%' ESCAPE '\\'";
+            using var rd = cmd.ExecuteReader();
+            var l = new List<string>();
+            while (rd.Read()) l.Add(rd.GetString(0));
+            return l;
+        }
+        SqliteConnection.ClearAllPools();
+        Assert.Empty(LabTables(_chem));
+        Assert.Contains("LAB_COMPOSITE", LabTables(_lab));
+        Assert.Contains("LAB_AUDIT", LabTables(_lab));
+
+        // production path: chemlab.db beside Uroboros.exe — not data.db (replaced from Drive) or chem.db (file-swapped)
+        Assert.Equal("chemlab.db", Path.GetFileName(ChemLabHandlers.LabDbPath));
+        Assert.Equal(Path.GetFullPath(AppContext.BaseDirectory), Path.GetFullPath(Path.GetDirectoryName(ChemLabHandlers.LabDbPath)! + Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public void ResolveActorTs_BodyActorObject_FromProxy()
+    {
+        // callBackend body = { ...body, actor: {name, role, bypass}, ts }
+        var body = JsonSerializer.SerializeToElement(new { reason = "x", actor = new { name = "สมชาย ใจดี", role = "scientist", bypass = false }, ts = "2026-12-02T09:15:00.000+07:00" });
+        var (actor, ts) = ChemLabHandlers.ResolveActorTs(body, Uri.EscapeDataString("คนอื่น"), "2026-01-01T00:00:00+07:00", DateTime.UtcNow);
+        Assert.Equal("สมชาย ใจดี", actor);
+        Assert.Equal("2026-12-02T09:15:00.000+07:00", ts);
+    }
+
+    [Fact]
+    public void ResolveActorTs_HeaderFallback_ForGet_AndClockLast()
+    {
+        // GET has no body: X-LabVenture-Actor = encodeURIComponent(name)
+        var (actor, ts) = ChemLabHandlers.ResolveActorTs(default, Uri.EscapeDataString("สมหญิง รักงาน"), "2026-12-02T10:00:00.000+07:00", DateTime.UtcNow);
+        Assert.Equal("สมหญิง รักงาน", actor);
+        Assert.Equal("2026-12-02T10:00:00.000+07:00", ts);
+
+        // actor: null in body (not logged in) + empty header → null → writes get 400
+        var nobody = JsonSerializer.SerializeToElement(new { actor = (object?)null });
+        var r = ChemLabHandlers.ResolveActorTs(nobody, "", null, new DateTime(2026, 12, 2, 3, 4, 5, 678, DateTimeKind.Utc));
+        Assert.Null(r.Actor);
+        Assert.Equal("2026-12-02T10:04:05.678+07:00", r.Ts);   // Thai time, Gregorian/ISO
+
+        // Buddhist-calendar machine culture must not leak into the fallback ts
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("th-TH");
+            Assert.StartsWith("2026-12-02T", ChemLabHandlers.ResolveActorTs(default, null, null, new DateTime(2026, 12, 2, 3, 0, 0, DateTimeKind.Utc)).Ts);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
 }

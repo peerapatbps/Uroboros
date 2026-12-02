@@ -974,9 +974,13 @@ namespace Uroboros
                 breach = samples.Count >= need
                          && samples.Take(need).All(s => AnomalyMath.Breach(lr.Op, s.Value, lr.Value, lr.Hysteresis, false));
 
-            _reasons[id] = $"sample {latest.SampleTime:yyyy-MM-dd HH:mm}";
+            _reasons[id] = SampleReason(latest.SampleTime);
             return new Obs(true, breach, latest.Value);
         }
+
+        // Reasons reach LabVenture (/api/alarm/state) — Gregorian ISO even if the machine is set to พ.ศ.
+        internal static string SampleReason(DateTime sampleTime) =>
+            "sample " + sampleTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
         // ---- state machine (NORMAL / ALERTING only; ack is device-side) ----
 

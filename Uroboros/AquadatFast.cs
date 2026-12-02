@@ -2314,16 +2314,26 @@ DO UPDATE SET
                 await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
+            /// <summary>
+            /// One GraphQL input object for a stage-0 row (configparam_id + AquaDAT 1 slot date/time from ts).
+            /// Numbers use InvariantCulture ("." decimal, no grouping) whatever the machine culture; text is a
+            /// JSON-escaped string literal so quotes / backslashes in value_text cannot break the mutation.
+            /// </summary>
+            internal static string PendingInputPart(PendingRow r)
+            {
+                var date = r.Ts.Length >= 10 ? r.Ts[..10] : r.Ts;
+                // Extract HH:mm (varchar(5)) — ts may be "yyyy-MM-dd HH:mm" or "yyyy-MM-dd HH:mm:ss"
+                var time = r.Ts.Length >= 16 ? r.Ts[11..16] : "00:00";
+                var val = r.Value.HasValue
+                    ? System.Text.Json.JsonSerializer.Serialize(r.Value.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                    : (r.ValueText != null ? System.Text.Json.JsonSerializer.Serialize(r.ValueText) : "null");
+                return $"{{date:{System.Text.Json.JsonSerializer.Serialize(date)},configparam_id:{r.ConfigId.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+                       $"time:{System.Text.Json.JsonSerializer.Serialize(time)},value:{val},trans_type:{System.Text.Json.JsonSerializer.Serialize(r.TransType)},flag_value:\"0\"}}";
+            }
+
             public static async Task WritePendingToAquadatAsync(string token, List<PendingRow> rows, CancellationToken ct)
             {
-                var inputParts = rows.Select(r =>
-                {
-                    var date = r.Ts.Length >= 10 ? r.Ts[..10] : r.Ts;
-                    // Extract HH:mm (varchar(5)) — ts may be "yyyy-MM-dd HH:mm" or "yyyy-MM-dd HH:mm:ss"
-                    var time = r.Ts.Length >= 16 ? r.Ts[11..16] : "00:00";
-                    var val = r.Value.HasValue ? $"\"{r.Value.Value}\"" : (r.ValueText != null ? $"\"{r.ValueText}\"" : "null");
-                    return $"{{date:\"{date}\",configparam_id:{r.ConfigId},time:\"{time}\",value:{val},trans_type:\"{r.TransType}\",flag_value:\"0\"}}";
-                });
+                var inputParts = rows.Select(PendingInputPart);
                 var mutation = $"mutation{{update_transaction_datavalues(input_data:[{string.Join(",", inputParts)}]){{return_status return_message}}}}";
                 var aqUrl = Environment.GetEnvironmentVariable("AQUADAT_GRAPHQL_URL") ?? "https://aquadat.mwa.co.th/graphql";
 

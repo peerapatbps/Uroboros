@@ -1567,6 +1567,31 @@ namespace Uroboros
 
         public static string LabDbPath => Path.Combine(AppContext.BaseDirectory, "chemlab.db");
 
+        /// <summary>
+        /// Who/when of a request from the LabVenture proxy (routes/chemLab.js callBackend): body
+        /// <c>actor: {name, role, bypass}</c> + <c>ts</c> win; else headers <c>X-LabVenture-Actor</c>
+        /// (encodeURIComponent of the Thai name) / <c>X-LabVenture-Ts</c>; else Thai time now (ISO, InvariantCulture).
+        /// </summary>
+        internal static (string? Actor, string Ts) ResolveActorTs(JsonElement body, string? actorHeader, string? tsHeader, DateTime utcNow)
+        {
+            string? actor = null, ts = null;
+            if (body.ValueKind == JsonValueKind.Object)
+            {
+                if (body.TryGetProperty("actor", out var a) && a.ValueKind == JsonValueKind.Object &&
+                    a.TryGetProperty("name", out var an) && an.ValueKind == JsonValueKind.String)
+                    actor = an.GetString();
+                if (body.TryGetProperty("ts", out var t) && t.ValueKind == JsonValueKind.String)
+                    ts = t.GetString();
+            }
+            if (string.IsNullOrWhiteSpace(actor) && !string.IsNullOrWhiteSpace(actorHeader))
+                actor = Uri.UnescapeDataString(actorHeader);
+            if (string.IsNullOrWhiteSpace(ts))
+                ts = !string.IsNullOrWhiteSpace(tsHeader)
+                    ? tsHeader
+                    : utcNow.AddHours(7).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+07:00'", System.Globalization.CultureInfo.InvariantCulture);
+            return (string.IsNullOrWhiteSpace(actor) ? null : actor, ts!);
+        }
+
         public static bool Matches(string path) =>
             path.StartsWith(Prefix + "/", StringComparison.OrdinalIgnoreCase);
 
@@ -1596,22 +1621,7 @@ namespace Uroboros
                 foreach (var k in qs.AllKeys)
                     if (k != null && qs[k] is { } v) query[k] = v;
 
-                string? actor = null;
-                string? ts = null;
-                if (json.ValueKind == JsonValueKind.Object)
-                {
-                    if (json.TryGetProperty("actor", out var a) && a.ValueKind == JsonValueKind.Object &&
-                        a.TryGetProperty("name", out var an) && an.ValueKind == JsonValueKind.String)
-                        actor = an.GetString();
-                    if (json.TryGetProperty("ts", out var t) && t.ValueKind == JsonValueKind.String)
-                        ts = t.GetString();
-                }
-                if (string.IsNullOrWhiteSpace(actor) && req.Headers["X-LabVenture-Actor"] is { Length: > 0 } ha)
-                    actor = Uri.UnescapeDataString(ha);
-                if (string.IsNullOrWhiteSpace(ts))
-                    ts = req.Headers["X-LabVenture-Ts"] is { Length: > 0 } ht
-                        ? ht
-                        : DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'+07:00'", System.Globalization.CultureInfo.InvariantCulture);
+                var (actor, ts) = ResolveActorTs(json, req.Headers["X-LabVenture-Actor"], req.Headers["X-LabVenture-Ts"], DateTime.UtcNow);
 
                 var sub = path.Length > Prefix.Length ? path[Prefix.Length..] : "/";
                 var chemDb = MdbReaderSafe.ResolveActiveChemDbPath(AppContext.BaseDirectory);

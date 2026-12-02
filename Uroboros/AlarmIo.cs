@@ -348,14 +348,21 @@ namespace Uroboros
             Policy: RunPolicy.DropIfRunning,
             Timeout: TimeSpan.FromSeconds(15));
 
+        // GET /labventure/api/eventclass is in LabVenture's apiGate ALLOW only from loopback (LABVENTURE_URL =
+        // localhost:8889). The service key (LABVENTURE_SERVICE_KEY) also lets it pass when LabVenture is elsewhere.
+        internal static HttpRequestMessage BuildRequest() =>
+            LabVentureClient.NewRequest(HttpMethod.Get, LabVentureClient.BaseUrl + "/labventure/api/eventclass?enabled=true");
+
         public async Task ExecuteAsync(EngineContext ctx, CancellationToken ct)
         {
-            var baseUrl = Environment.GetEnvironmentVariable("LABVENTURE_URL") ?? "http://localhost:8889";
-            var url = baseUrl.TrimEnd('/') + "/labventure/api/eventclass?enabled=true";
-
             try
             {
-                var json = await Http.GetStringAsync(url, ct).ConfigureAwait(false);
+                using var req = BuildRequest();
+                using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
+                var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                    throw new HttpRequestException($"HTTP {(int)resp.StatusCode}" +
+                        (resp.StatusCode == HttpStatusCode.Unauthorized ? $" (LabVenture apiGate — not loopback and {LabVentureClient.ServiceKeyEnv} {(LabVentureClient.HasServiceKey ? "rejected" : "not set")})" : ""));
                 var n = EventClassCache.Update(json);
                 ctx.Log.Info($"[EVENTCLASS] synced {n} classes ({EventClassCache.LabRules().Count} lab rules)");
             }

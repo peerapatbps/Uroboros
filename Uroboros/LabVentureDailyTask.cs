@@ -22,7 +22,9 @@ namespace Uroboros
     /// tick, all day, until LabVenture has the day. Nothing runs before 00:05 (AquaDAT 24:00 values come in late).
     /// Attempts per day go to labventure_daily_state.json, logs/dailyreport/{date}.json and dailyreport.log.
     /// LabVenture side: routes/dailyReport.js (/saved, /auto-run, /auto-run/last).
-    /// Env: LABVENTURE_URL (default http://localhost:8889), LABVENTURE_AUTO_KEY (= DAILY_AUTO_KEY in LabVenture .env).
+    /// Env: LABVENTURE_URL (default http://localhost:8889), LABVENTURE_AUTO_KEY (= DAILY_AUTO_KEY in LabVenture .env),
+    /// LABVENTURE_SERVICE_KEY (= BELLBEAST_SERVICE_KEY in LabVenture .env) — /saved is not in LabVenture's apiGate
+    /// ALLOW list, so without the service key it answers 401 and the task never runs. Every call carries it.
     /// </summary>
     internal static class JsonNodeIntExt
     {
@@ -50,8 +52,27 @@ namespace Uroboros
             return saved switch { true => Step.Done, false => Step.Run, null => Step.Wait };
         }
 
-        private static string BaseUrl =>
-            (Environment.GetEnvironmentVariable("LABVENTURE_URL") ?? "http://localhost:8889").TrimEnd('/') + "/labventure/api/daily-report";
+        private static string BaseUrl => LabVentureClient.BaseUrl + "/labventure/api/daily-report";
+
+        // Request builders (also used by tests to check the headers LabVenture's apiGate needs)
+        internal static HttpRequestMessage SavedRequest(string date) =>
+            LabVentureClient.NewRequest(HttpMethod.Get, $"{BaseUrl}/saved?date={Uri.EscapeDataString(date)}");
+
+        internal static HttpRequestMessage AutoRunRequest(string date, int attempt, string autoKey, string aquadatToken)
+        {
+            var req = LabVentureClient.NewRequest(HttpMethod.Post, BaseUrl + "/auto-run");
+            req.Content = new StringContent(JsonSerializer.Serialize(new { date, attempt }), Encoding.UTF8, "application/json");
+            req.Headers.Add("X-Auto-Key", autoKey);
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + aquadatToken);
+            return req;
+        }
+
+        internal static HttpRequestMessage LastRequest(string date, string autoKey)
+        {
+            var req = LabVentureClient.NewRequest(HttpMethod.Get, $"{BaseUrl}/auto-run/last?date={Uri.EscapeDataString(date)}");
+            req.Headers.Add("X-Auto-Key", autoKey);
+            return req;
+        }
 
         private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
         private static readonly string StatePath = Path.Combine(AppContext.BaseDirectory, "labventure_daily_state.json");
@@ -119,8 +140,12 @@ namespace Uroboros
             {
                 using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 t.CancelAfter(TimeSpan.FromSeconds(20));
-                using var resp = await Http.GetAsync($"{BaseUrl}/saved?date={date}", t.Token).ConfigureAwait(false);
+                using var req = SavedRequest(date);
+                using var resp = await Http.SendAsync(req, t.Token).ConfigureAwait(false);
                 var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                if (resp.StatusCode == HttpStatusCode.Unauthorized)
+                    return (null, $"HTTP 401 — LabVenture apiGate rejected the call; set {LabVentureClient.ServiceKeyEnv} (= BELLBEAST_SERVICE_KEY in LabVenture .env)" +
+                                  (LabVentureClient.HasServiceKey ? " — key is set but does not match" : " — key not set"));
                 if (!resp.IsSuccessStatusCode) return (null, $"HTTP {(int)resp.StatusCode}: {Trim(body)}");
                 return JsonNode.Parse(body)?["saved"] is JsonValue v && v.TryGetValue<bool>(out var b)
                     ? (b, null)
@@ -174,12 +199,7 @@ namespace Uroboros
                     return a.Fail("ERROR", "AquaDAT login failed (empty token)");
 
                 LogInfo(ctx, $"[DAILYRPT] {date} attempt #{no} → {baseUrl}/auto-run");
-                using var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/auto-run")
-                {
-                    Content = new StringContent(JsonSerializer.Serialize(new { date, attempt = no }), Encoding.UTF8, "application/json"),
-                };
-                req.Headers.Add("X-Auto-Key", key);
-                req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+                using var req = AutoRunRequest(date, no, key, token);
 
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(HttpTimeout);
@@ -218,8 +238,7 @@ namespace Uroboros
             a.Message = why;
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/auto-run/last?date={date}");
-                req.Headers.Add("X-Auto-Key", key);
+                using var req = LastRequest(date, key);
                 using var t = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 t.CancelAfter(TimeSpan.FromSeconds(20));
                 using var resp = await Http.SendAsync(req, t.Token).ConfigureAwait(false);
