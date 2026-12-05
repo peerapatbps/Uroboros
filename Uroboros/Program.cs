@@ -792,18 +792,28 @@ public sealed class DpsRefreshTask : IEngineTask
             // ========== 2) DPS SUM + FlowA/FlowB (172.16.198.24) ==========
             var urlSum = "http://172.16.198.24/cgi-bin/ope/allch.cgi?";
 
-            // แก้ให้ types ตรงกับ rows 4 ตัว: sumFlow, v1(flowA), unit, v2(flowB)
-            var rowsSum = new List<int> { 37, 11, 11, 12 };
-            var typesSum = new List<string> { "value", "value", "unit", "value" };
+            // Sum = channel 33 + 34 on the recorder page (1-based) = parser rows 32 + 33 (0-based):
+            //   "LINE A DPS / Day" + "LINE B DPS / Day", unit 100m3 -> converted to m3.
+            // (row 37 used before does not exist: the page has 34 channels, so DPS_sumflow went stale.)
+            var rowsSum = new List<int> { 32, 33, 32, 11, 11, 12 };
+            var typesSum = new List<string> { "value", "value", "unit", "value", "unit", "value" };
 
             var sum = await HtmlHookClient.FetchChannelDataAsync(urlSum, rowsSum, typesSum, ct).ConfigureAwait(false);
-            if (sum == null || sum.Count < 4)
+            if (sum == null || sum.Count < 6)
                 throw new Exception("DPS SUM response insufficient.");
 
-            var sumFlowText = HtmlHookClient.GetItem2(sum, 0); // row 37 value
-            var flowAText = HtmlHookClient.GetItem2(sum, 1); // row 11 value
-            var unitText = HtmlHookClient.GetItem2(sum, 2); // row 11 unit (optional)
-            var flowBText = HtmlHookClient.GetItem2(sum, 3); // row 12 value
+            var dayAText = HtmlHookClient.GetItem2(sum, 0); // row 32 value (LINE A DPS / Day)
+            var dayBText = HtmlHookClient.GetItem2(sum, 1); // row 33 value (LINE B DPS / Day)
+            var dayUnit = HtmlHookClient.GetItem2(sum, 2);  // row 32 unit, e.g. "100m3"
+            var flowAText = HtmlHookClient.GetItem2(sum, 3); // row 11 value
+            var unitText = HtmlHookClient.GetItem2(sum, 4); // row 11 unit (optional)
+            var flowBText = HtmlHookClient.GetItem2(sum, 5); // row 12 value
+
+            string? sumFlowText = null;
+            if (TryParseDps(dayAText, out var dayA) && TryParseDps(dayBText, out var dayB))
+                sumFlowText = ((dayA + dayB) * VolumeUnitFactor(dayUnit)).ToString("0.###", CultureInfo.InvariantCulture);
+            else
+                ctx.Log.Warn($"[DPS] sum channels unreadable: A='{dayAText}', B='{dayBText}' — DPS_sumflow not updated");
 
             // ========== 3) Build payload (string -> metrics_current) ==========
             var payload = new List<(string Param, string? ValueText, string? Unit)>();
@@ -838,6 +848,17 @@ public sealed class DpsRefreshTask : IEngineTask
             ctx.Log.Info($"[DPS] saved={payload.Count} " +
                          $"A='{flowAText}', B='{flowBText}', SUM='{sumFlowText}', " +
                          $"AirP1='{airP1Text}', AirP2='{airP2Text}', SV='{svFlowText}', SVsum='{svSumText}'");
+        }
+
+        private static bool TryParseDps(string? s, out double v)
+            => double.TryParse((s ?? "").Replace(",", "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v)
+               && !double.IsNaN(v) && !double.IsInfinity(v);
+
+        /// <summary>"100m3" -> 100, "10m3" -> 10, "m3" or unknown -> 1.</summary>
+        internal static double VolumeUnitFactor(string? unit)
+        {
+            var m = Regex.Match(unit ?? "", @"^\s*(\d+(?:\.\d+)?)\s*m3", RegexOptions.IgnoreCase);
+            return m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) && f > 0 ? f : 1.0;
         }
     }
 
