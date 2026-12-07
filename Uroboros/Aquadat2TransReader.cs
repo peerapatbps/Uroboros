@@ -49,9 +49,11 @@ namespace Uroboros
                 ["SS4"] = 6, ["TB"] = 7, ["WQ"] = 8, ["SS"] = 12,
             };
 
-        /// <summary>Env switch for the read cutover (mirrors AQ2_WRITE for the write side).</summary>
-        public static bool Enabled =>
-            string.Equals(Environment.GetEnvironmentVariable("AQ2_READ"), "1", StringComparison.Ordinal);
+        /// <summary>
+        /// True when the engine is on aquadat2. Now driven by the single <see cref="AquadatProfile"/>
+        /// switch (admin API / AQUADAT_VERSION), which still honours legacy AQ2_READ=1 as V2.
+        /// </summary>
+        public static bool Enabled => AquadatProfile.UsesV2;
 
         // diagnostics: AQ2_READ_DIAG=1 lists every pattern; AQ2_READ_FORMULA=1 also reads formula patterns
         private static bool DiagPatterns => Environment.GetEnvironmentVariable("AQ2_READ_DIAG") == "1";

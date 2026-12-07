@@ -22,7 +22,7 @@ namespace Uroboros
     /// AquadatFast; kept separate from init.ini because aquadat2 uses AD creds):
     ///   [LOGIN]
     ///   USERNAME=domain\user            ; or user@domain
-    ///   PASSWORD=11111111
+    ///   PASSWORD=111111111111      ; aquadat2 repeated-digit length is now 12 (was 8)
     /// Env override (optional): AQ2_USER, AQ2_PASS. Base override: AQ2_BASE.
     ///
     /// Sapphire branch — default login is now direct REST (local aquadat2 account):
@@ -93,7 +93,7 @@ namespace Uroboros
                 candidates = candidates.Take(maxTries).ToList();
 
             var order = IsDigitPattern(startPass, out _)
-                ? "[" + string.Join(",", candidates.Select(c => c.Length == 8 ? c[0].ToString() : "?")) + "] (+1 wrap from stored)"
+                ? "[" + string.Join(",", candidates.Select(c => IsDigitPattern(c, out var cd) ? cd.ToString() : "?")) + "] (+1 wrap from stored)"
                 : "(stored first, then 1..9)";
             Console.WriteLine($"candidates: {candidates.Count} {order}; cap AQ2_MAX_TRIES={maxTries}");
             Console.WriteLine("NOTE: aquadat2 is ADFS/AD-backed — failed attempts count toward AD lockout.");
@@ -333,13 +333,16 @@ namespace Uroboros
         private const string IniKeyRestPass = "REST_PASSWORD";
 
         /// <summary>
-        /// Login method: env AQ2_LOGIN, else ini [LOGIN] METHOD, else REST (Sapphire default).
-        /// "adfs"/"saml" selects the old ADFS SAML flow; anything else → REST.
+        /// Login method: explicit env AQ2_LOGIN or ini [LOGIN] METHOD wins ("adfs"/"saml" → ADFS,
+        /// anything else → REST). When neither is set, the Aquadat version decides (option 1):
+        /// aquadat2 defaults to ADFS so the brute-force rotation runs; otherwise REST.
         /// </summary>
         internal static LoginMethod ResolveLoginMethod(string? env, string? iniValue)
         {
             var v = !string.IsNullOrWhiteSpace(env) ? env : iniValue;
             v = (v ?? "").Trim().ToLowerInvariant();
+            if (v.Length == 0)
+                return AquadatProfile.Current == AquadatVersion.V2 ? LoginMethod.Adfs : LoginMethod.Rest;
             return v is "adfs" or "saml" ? LoginMethod.Adfs : LoginMethod.Rest;
         }
 
@@ -449,22 +452,31 @@ namespace Uroboros
         }
 
         /// <summary>
-        /// Closed MWA rotation set. When the stored password is an 8-char all-same-digit
-        /// value (e.g. 44444444), candidates start at that digit and step +1 each, wrapping
-        /// 9 -> 1:  4,5,6,7,8,9,1,2,3  — because the password rotates forward by one digit,
-        /// so the next value after the current one is the most likely. For any other stored
-        /// password (e.g. a real AD password), that value is tried first, then 11111111..99999999.
-        /// No open-ended guessing either way.
+        /// Length of the repeated-digit rotation password on aquadat2 (12 chars, e.g. 111111111111).
+        /// The per-version brute-force lengths live in <see cref="AquadatProfile.BrutePatternLen"/>
+        /// (V1=8, V2=12); this reads the V2 value (override AQ2_PATTERN_LEN). aquadat1 keeps 8 in
+        /// AquadatFast.LoginToAPI.
+        /// </summary>
+        private static int DigitPatternLen => AquadatProfile.BrutePatternLen(AquadatVersion.V2);
+
+        /// <summary>
+        /// Closed MWA rotation set. When the stored password is an all-same-digit value of
+        /// <see cref="DigitPatternLen"/> chars (e.g. 111111111111), candidates start at that digit
+        /// and step +1 each, wrapping 9 -> 1:  1,2,3,4,5,6,7,8,9  — because the password rotates
+        /// forward by one digit, so the next value after the current one is the most likely. For any
+        /// other stored password (e.g. a real AD password), that value is tried first, then the full
+        /// 1..9 run set. No open-ended guessing either way.
         /// </summary>
         private static List<string> BuildCandidates(string stored)
         {
+            int len = DigitPatternLen;
             var list = new List<string>();
             if (IsDigitPattern(stored, out int d))
             {
                 for (int k = 0; k < 9; k++)
                 {
                     int digit = ((d - 1 + k) % 9) + 1; // d, d+1, ... wrap 9->1
-                    list.Add(new string((char)('0' + digit), 8));
+                    list.Add(new string((char)('0' + digit), len));
                 }
             }
             else
@@ -472,18 +484,18 @@ namespace Uroboros
                 if (!string.IsNullOrWhiteSpace(stored)) list.Add(stored);
                 for (int d2 = 1; d2 <= 9; d2++)
                 {
-                    var c = new string((char)('0' + d2), 8);
+                    var c = new string((char)('0' + d2), len);
                     if (!list.Contains(c)) list.Add(c);
                 }
             }
             return list;
         }
 
-        /// <summary>True if s is exactly 8 identical digits 1..9; outputs that digit.</summary>
+        /// <summary>True if s is exactly <see cref="DigitPatternLen"/> identical digits 1..9; outputs that digit.</summary>
         private static bool IsDigitPattern(string? s, out int digit)
         {
             digit = 0;
-            if (s is null || s.Length != 8) return false;
+            if (s is null || s.Length != DigitPatternLen) return false;
             char c0 = s[0];
             if (c0 < '1' || c0 > '9') return false;
             foreach (var ch in s) if (ch != c0) return false;

@@ -1310,25 +1310,35 @@ public sealed class AquadatQueryTask : IEngineTask
 
 
         // 3) refresh CDS remarks (station 15, 62) -> clear old remark tables and rewrite.
-        //    Migrated to aquadat2 REST (PREM0101TransRemarkList); parse/DB-write logic is unchanged.
+        //    Source: AQ2_REMARK=1 -> aquadat2 REST (PREM0101TransRemarkList, needs media/aquadat2.ini login);
+        //    anything else (default) -> aquadat1 GraphQL get_transaction_remark (same token as the read above).
+        //    Parse/DB-write logic is the same for both.
         AquadatRemarkHelper.Initialize(dbPath);
 
         var remark = new AquadatRemarkHelper(aqFast, dbPath);
         var remarkDateYmd8 = todayDt.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
-        // shared session: one AD login per process, reused by read/remark/write (SOP: AD lockout)
-        var remarkSession = await Aquadat2Session.GetSharedAsync(log: ctx.Log.Info, ct: ct).ConfigureAwait(false);
-        if (remarkSession is null)
+        if (string.Equals(Environment.GetEnvironmentVariable("AQ2_REMARK"), "1", StringComparison.Ordinal))
         {
-            ctx.Log.Info("[AQUADAT] remark: aquadat2 login failed — skipped");
+            // shared session: one AD login per process, reused by read/remark/write (SOP: AD lockout)
+            var remarkSession = await Aquadat2Session.GetSharedAsync(log: ctx.Log.Info, ct: ct).ConfigureAwait(false);
+            if (remarkSession is null)
+            {
+                ctx.Log.Info("[AQUADAT] remark(aq2): aquadat2 login failed — skipped");
+            }
+            else
+            {
+                var remarkSummary = await Aquadat2RemarkCollector
+                    .FetchCdsRemarksAsync(remarkSession, remarkDateYmd8, plantId: 2, log: ctx.Log.Info, ct: ct)
+                    .ConfigureAwait(false);
+                var remarkRows = await remark.ReplaceAllAsync(remarkSummary, ct).ConfigureAwait(false);
+                ctx.Log.Info($"[AQUADAT] remark(aq2) rows written = {remarkRows}");
+            }
         }
         else
         {
-            var remarkSummary = await Aquadat2RemarkCollector
-                .FetchCdsRemarksAsync(remarkSession, remarkDateYmd8, plantId: 2, log: ctx.Log.Info, ct: ct)
-                .ConfigureAwait(false);
-            var remarkRows = await remark.ReplaceAllAsync(remarkSummary, ct).ConfigureAwait(false);
-            ctx.Log.Info($"[AQUADAT] remark rows written = {remarkRows}");
+            var remarkRows = await remark.RefreshCdsRemarksAsync(remarkDateYmd8, ct).ConfigureAwait(false);
+            ctx.Log.Info($"[AQUADAT] remark(aq1) rows written = {remarkRows}");
         }
 
         // 4) vacuum (optional)
@@ -2744,6 +2754,55 @@ public sealed class WebListener
                 return;
             }
 
+            // GET /admin/aquadat/version → which Aquadat (1|2) the engine is talking to, and why.
+            // BellBeast admin screen reads this to show the current mode.
+            if (req.HttpMethod == "GET" && path == "/admin/aquadat/version")
+            {
+                await WriteJsonAsync(hc, 200, new
+                {
+                    ok = true,
+                    version = (int)Uroboros.AquadatProfile.Current,
+                    source = Uroboros.AquadatProfile.Source,            // "runtime" | "env" | "default"
+                    runtimeOverride = Uroboros.AquadatProfile.RuntimeOverrideOrNull, // null = following env/default
+                    serverTsUtc = _ctx.Clock.UtcNow
+                });
+                return;
+            }
+
+            // POST /admin/aquadat/version  body: { "version": 1|2, "by": "<signed-in operator>" }
+            //   version 0 (or null) clears the runtime override → back to env AQUADAT_VERSION / default.
+            // Flips the whole path (data API + credentials + brute-force) and drops the cached aquadat2
+            // session; takes effect on the next task run. BellBeast posts this from its admin screen.
+            if (req.HttpMethod == "POST" && path == "/admin/aquadat/version")
+            {
+                var body = await ReadBodyAsync(req, ct);
+                var dto = JsonSerializer.Deserialize<AquadatVersionDto>(body, _jsonOpt);
+                if (dto is null || dto.Version is null)
+                {
+                    await WriteJsonAsync(hc, 400, new { ok = false, error = "Missing version (1, 2, or 0 to clear)" });
+                    return;
+                }
+                if (dto.Version is not (0 or 1 or 2))
+                {
+                    await WriteJsonAsync(hc, 400, new { ok = false, error = "version must be 1, 2, or 0 (clear)" });
+                    return;
+                }
+
+                if (dto.Version == 0)
+                    await Uroboros.AquadatProfile.ClearRuntimeOverrideAsync(dto.By, ct).ConfigureAwait(false);
+                else
+                    await Uroboros.AquadatProfile.SetVersionAsync((Uroboros.AquadatVersion)dto.Version.Value, dto.By, ct).ConfigureAwait(false);
+
+                await WriteJsonAsync(hc, 200, new
+                {
+                    ok = true,
+                    version = (int)Uroboros.AquadatProfile.Current,
+                    source = Uroboros.AquadatProfile.Source,
+                    serverTsUtc = _ctx.Clock.UtcNow
+                });
+                return;
+            }
+
             // GET /admin/tasks/status
             if (req.HttpMethod == "GET" && path == "/admin/tasks/status")
             {
@@ -3382,6 +3441,13 @@ public sealed class WebListener
     }
 
     private sealed record EnqueueDto(string Name);
+
+    // POST /admin/aquadat/version body
+    private sealed class AquadatVersionDto
+    {
+        public int? Version { get; set; }   // 1 | 2 | 0 (clear)
+        public string? By { get; set; }     // signed-in operator, forwarded by BellBeast
+    }
     // inside WebListener
     private sealed class ConfigUpdateDto
     {
@@ -3713,6 +3779,18 @@ public static class Program
         await cfgSvc.InitializeAsync(
             defaults: catalog.Select(x => (x.Name, x.DefaultIntervalMs)),
             ct: stopCts.Token);
+
+        // Aquadat version switch: persisted in engine_admin.db, flipped at runtime via the admin API
+        // (POST /admin/aquadat/version). Falls back to env AQUADAT_VERSION / default when unset.
+        var appSettings = new Uroboros.SqliteAppSettingsStore(adminDb);
+        await appSettings.EnsureInitAsync(stopCts.Token);
+        int? persistedAqVer = int.TryParse(
+            await appSettings.GetAsync("aquadat_version", stopCts.Token), out var _pv) && (_pv == 1 || _pv == 2)
+            ? _pv : (int?)null;
+        Uroboros.AquadatProfile.InitRuntime(
+            persistedAqVer,
+            (v, by, ct) => appSettings.SetAsync("aquadat_version", v == 0 ? null : v.ToString(CultureInfo.InvariantCulture), by, ct));
+        Console.WriteLine($"[AQUADAT] version={(int)Uroboros.AquadatProfile.Current} (source={Uroboros.AquadatProfile.Source})");
 
         // Scheduler with per-task gate (enabled)
         sched = new Scheduler(

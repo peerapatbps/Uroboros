@@ -10,6 +10,85 @@ using Microsoft.Data.Sqlite;
 
 namespace Uroboros
 {
+    /// <summary>
+    /// Tiny key/value table in the same engine_admin.db, for app-level runtime settings that the
+    /// admin API persists (e.g. the selected Aquadat version). Separate from task_settings so it
+    /// never collides with task names.
+    /// </summary>
+    public sealed class SqliteAppSettingsStore
+    {
+        private readonly string _dbPath;
+        public SqliteAppSettingsStore(string dbPath) => _dbPath = dbPath;
+
+        private SqliteConnection NewConn()
+        {
+            var cs = new SqliteConnectionStringBuilder
+            {
+                DataSource = _dbPath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Cache = SqliteCacheMode.Shared,
+                Pooling = true
+            }.ToString();
+            var c = new SqliteConnection(cs);
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;";
+            cmd.ExecuteNonQuery();
+            return c;
+        }
+
+        public async Task EnsureInitAsync(CancellationToken ct)
+        {
+            var dir = Path.GetDirectoryName(_dbPath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+
+            await using var c = NewConn();
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = @"
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NULL,
+  updated_by TEXT NULL,
+  updated_at_unixms INTEGER NOT NULL
+);";
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        public async Task<string?> GetAsync(string key, CancellationToken ct)
+        {
+            await using var c = NewConn();
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT value FROM app_settings WHERE key = $k;";
+            var p = cmd.CreateParameter(); p.ParameterName = "$k"; p.Value = key; cmd.Parameters.Add(p);
+            var r = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            return r is null || r is DBNull ? null : Convert.ToString(r, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Upsert a value (value=null deletes the row, restoring env/default resolution).</summary>
+        public async Task SetAsync(string key, string? value, string? by, CancellationToken ct)
+        {
+            await using var c = NewConn();
+            await using var cmd = c.CreateCommand();
+            if (value is null)
+            {
+                cmd.CommandText = "DELETE FROM app_settings WHERE key = $k;";
+                var pk = cmd.CreateParameter(); pk.ParameterName = "$k"; pk.Value = key; cmd.Parameters.Add(pk);
+            }
+            else
+            {
+                cmd.CommandText = @"
+INSERT INTO app_settings(key, value, updated_by, updated_at_unixms)
+VALUES ($k, $v, $by, $ts)
+ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at_unixms=excluded.updated_at_unixms;";
+                var pk = cmd.CreateParameter(); pk.ParameterName = "$k"; pk.Value = key; cmd.Parameters.Add(pk);
+                var pv = cmd.CreateParameter(); pv.ParameterName = "$v"; pv.Value = value; cmd.Parameters.Add(pv);
+                var pb = cmd.CreateParameter(); pb.ParameterName = "$by"; pb.Value = (object?)by ?? DBNull.Value; cmd.Parameters.Add(pb);
+                var pt = cmd.CreateParameter(); pt.ParameterName = "$ts"; pt.Value = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); cmd.Parameters.Add(pt);
+            }
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
     public sealed record TaskRuntimeConfig(
         string Name,
         bool Enabled,

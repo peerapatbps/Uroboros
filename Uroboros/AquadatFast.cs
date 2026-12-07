@@ -637,9 +637,11 @@ namespace Uroboros
                 var token = await TryLogin(username, password, ct).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(token)) return token;
 
+                // aquadat1 brute-force: repeated single digit, length from the version profile (V1 = 8).
+                int bruteLen = Uroboros.AquadatProfile.BrutePatternLen(Uroboros.AquadatVersion.V1);
                 for (int i = 1; i <= 9; i++)
                 {
-                    var brute = new string(i.ToString()[0], 8);
+                    var brute = new string(i.ToString()[0], bruteLen);
                     token = await TryLogin(username, brute, ct).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(token)) return token;
                 }
